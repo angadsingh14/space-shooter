@@ -2672,49 +2672,35 @@
         }
       }
 
-      // Collisions: powerups -> player (larger pickup radius for easier collection)
+      // Collisions: powerups -> player
       for (let i = powerups.length - 1; i >= 0; i--) {
         const p = powerups[i];
-        // Expand pickup hitbox by 15px on each side for easier collection
-        const pickupBox = {
-          x: player.x - 15,
-          y: player.y - 15,
-          w: player.w + 30,
-          h: player.h + 30
-        };
-        if (rectsOverlap(p, pickupBox)) {
+        if (rectsOverlap(p, { x: player.x, y: player.y, w: player.w, h: player.h })) {
           playSound('powerup');
 
-          switch(p.type) {
-            case 'weapon':
-              const idx = WEAPONS.indexOf(player.weapon);
-              player.weapon = WEAPONS[(idx + 1) % WEAPONS.length];
-              player.weaponLevel = 1;
-              break;
-            case 'power':
-              player.weaponLevel = Math.min(3, player.weaponLevel + 1);
-              // Also boost shield if active
-              if (shieldLevel > 0) {
-                shieldLevel = Math.min(3, shieldLevel + 1);
-                shieldDuration = SHIELD_BASE_DURATION; // Reset duration
-              }
-              break;
-            case 'shield':
-              // Shield pickup grants level 1 or increases existing
-              if (shieldLevel === 0) {
-                shieldLevel = 1;
-                shieldDuration = SHIELD_BASE_DURATION;
-              } else {
-                shieldLevel = Math.min(3, shieldLevel + 1);
-                shieldDuration = SHIELD_BASE_DURATION; // Reset duration
-              }
-              break;
-            case 'bomb':
-              bombs = Math.min(3, bombs + 1);
-              break;
-            case 'health':
-              hp = Math.min(maxHp, hp + 1);
-              break;
+          // Apply powerup effect
+          if (p.type === 'weapon') {
+            const idx = WEAPONS.indexOf(player.weapon);
+            player.weapon = WEAPONS[(idx + 1) % WEAPONS.length];
+            player.weaponLevel = 1;
+          } else if (p.type === 'power') {
+            player.weaponLevel = Math.min(3, player.weaponLevel + 1);
+            if (shieldLevel > 0) {
+              shieldLevel = Math.min(3, shieldLevel + 1);
+              shieldDuration = SHIELD_BASE_DURATION;
+            }
+          } else if (p.type === 'shield') {
+            if (shieldLevel === 0) {
+              shieldLevel = 1;
+              shieldDuration = SHIELD_BASE_DURATION;
+            } else {
+              shieldLevel = Math.min(3, shieldLevel + 1);
+              shieldDuration = SHIELD_BASE_DURATION;
+            }
+          } else if (p.type === 'bomb') {
+            bombs = Math.min(3, bombs + 1);
+          } else if (p.type === 'health') {
+            hp = Math.min(maxHp, hp + 1);
           }
 
           powerups.splice(i, 1);
