@@ -299,14 +299,14 @@
     }
 
     /* Show rotate message on mobile portrait */
-    @media screen and (max-width: 900px) and (orientation: portrait) {
+    @media screen and (orientation: portrait) {
       .rotate-message.mobile {
         display: flex;
       }
     }
 
-    /* Mobile-specific styles */
-    @media screen and (max-width: 900px), (pointer: coarse) {
+    /* Mobile-specific styles - use hover:none to detect touch devices */
+    @media (hover: none), (pointer: coarse) {
       .controls {
         font-size: 14px;
         gap: 8px 20px;
@@ -331,7 +331,7 @@
       }
     }
 
-    /* Mobile controls info in menu */
+    /* Mobile controls info in menu - use class added by JS */
     .controls-mobile {
       display: none;
     }
@@ -340,22 +340,21 @@
       display: grid;
     }
 
-    @media screen and (max-width: 900px), (pointer: coarse) {
-      .controls-mobile {
-        display: block;
-        font-size: 14px;
-        margin: 16px 0;
-        padding: 12px 16px;
-        background: rgba(100, 200, 255, 0.08);
-        border-radius: 12px;
-        border: 1px solid rgba(100, 200, 255, 0.15);
-        text-align: center;
-        line-height: 1.8;
-      }
+    /* Touch device detection via class added by JS */
+    body.touch-device .controls-mobile {
+      display: block;
+      font-size: 14px;
+      margin: 16px 0;
+      padding: 12px 16px;
+      background: rgba(100, 200, 255, 0.08);
+      border-radius: 12px;
+      border: 1px solid rgba(100, 200, 255, 0.15);
+      text-align: center;
+      line-height: 1.8;
+    }
 
-      .controls-desktop {
-        display: none;
-      }
+    body.touch-device .controls-desktop {
+      display: none;
     }
   </style>
 </head>
@@ -591,7 +590,13 @@
     window.addEventListener("keyup", (e) => keys.delete(e.key));
 
     // ---------- Mobile Detection & Controls ----------
-    const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.matchMedia('(pointer: coarse)').matches;
+    // Detect touch capability more reliably
+    const isMobile = ('ontouchstart' in window) ||
+                     (navigator.maxTouchPoints > 0) ||
+                     window.matchMedia('(hover: none)').matches ||
+                     window.matchMedia('(pointer: coarse)').matches ||
+                     /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
     const mobileControls = document.getElementById('mobileControls');
     const rotateMessage = document.getElementById('rotateMessage');
     const joystickArea = document.getElementById('joystickArea');
@@ -608,8 +613,9 @@
     let mobileBombPressed = false;
     let autoShootEnabled = false;
 
-    // Show mobile controls and rotate message on mobile
+    // Add touch-device class and show rotate message on mobile
     if (isMobile) {
+      document.body.classList.add('touch-device');
       rotateMessage.classList.add('mobile');
     }
 
