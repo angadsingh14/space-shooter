@@ -176,12 +176,12 @@
     /* Mobile Controls */
     .mobile-controls {
       display: none;
-      position: absolute;
+      position: fixed;
       bottom: 0;
       left: 0;
       right: 0;
       pointer-events: none;
-      z-index: 100;
+      z-index: 1000;
     }
 
     .mobile-controls.active {
@@ -189,6 +189,8 @@
       justify-content: space-between;
       align-items: flex-end;
       padding: 20px;
+      padding-left: max(20px, env(safe-area-inset-left));
+      padding-right: max(20px, env(safe-area-inset-right));
       padding-bottom: max(20px, env(safe-area-inset-bottom));
     }
 
@@ -2737,27 +2739,44 @@
 
     // ---------- Event Handlers ----------
 
-    startBtn.addEventListener("click", () => {
+    function startGame() {
       initAudio();
       overlay.style.display = "none";
       running = true;
       gameOver = false;
       last = performance.now();
       enableMobileControls();
-    });
+    }
 
-    restartBtn.addEventListener("click", () => {
+    function restartGame() {
       resetGame();
       initAudio();
       overlay.style.display = "none";
       running = true;
       last = performance.now();
       enableMobileControls();
-    });
+    }
 
-    shareBtn.addEventListener("click", () => {
+    // Click events for desktop
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", restartGame);
+    shareBtn.addEventListener("click", shareOnTwitter);
+
+    // Touch events for mobile (more reliable on iOS)
+    startBtn.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      startGame();
+    }, { passive: false });
+
+    restartBtn.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      restartGame();
+    }, { passive: false });
+
+    shareBtn.addEventListener("touchend", (e) => {
+      e.preventDefault();
       shareOnTwitter();
-    });
+    }, { passive: false });
 
     // Initialize
     loadHighScore();
