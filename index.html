@@ -2672,10 +2672,17 @@
         }
       }
 
-      // Collisions: powerups -> player
+      // Collisions: powerups -> player (larger pickup radius for easier collection)
       for (let i = powerups.length - 1; i >= 0; i--) {
         const p = powerups[i];
-        if (rectsOverlap(p, { x: player.x, y: player.y, w: player.w, h: player.h })) {
+        // Expand pickup hitbox by 15px on each side for easier collection
+        const pickupBox = {
+          x: player.x - 15,
+          y: player.y - 15,
+          w: player.w + 30,
+          h: player.h + 30
+        };
+        if (rectsOverlap(p, pickupBox)) {
           playSound('powerup');
 
           switch(p.type) {
