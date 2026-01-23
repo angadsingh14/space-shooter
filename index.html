@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="screen-orientation" content="landscape" />
   <title>StarStrike</title>
   <link rel="icon" type="image/png" href="Game%20logo.png" />
 
@@ -136,6 +137,8 @@
       text-transform: uppercase;
       letter-spacing: 1px;
       transition: all 0.1s ease;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
     button:hover { background: rgba(100,200,255,0.3); }
     button:active { transform: scale(0.98); }
@@ -169,11 +172,218 @@
       font-size: 20px;
       text-align: left;
     }
+
+    /* Mobile Controls */
+    .mobile-controls {
+      display: none;
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .mobile-controls.active {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding: 20px;
+      padding-bottom: max(20px, env(safe-area-inset-bottom));
+    }
+
+    /* Joystick */
+    .joystick-area {
+      pointer-events: auto;
+      width: 140px;
+      height: 140px;
+      position: relative;
+      touch-action: none;
+    }
+
+    .joystick-base {
+      width: 140px;
+      height: 140px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      position: relative;
+    }
+
+    .joystick-stick {
+      width: 60px;
+      height: 60px;
+      background: rgba(100, 200, 255, 0.5);
+      border: 2px solid rgba(100, 200, 255, 0.8);
+      border-radius: 50%;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      transition: none;
+    }
+
+    /* Action Buttons */
+    .action-buttons {
+      pointer-events: auto;
+      display: flex;
+      gap: 15px;
+      align-items: flex-end;
+      touch-action: none;
+    }
+
+    .action-btn {
+      width: 70px;
+      height: 70px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 14px;
+      text-transform: uppercase;
+      border: 2px solid;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .action-btn.fire {
+      background: rgba(255, 100, 100, 0.3);
+      border-color: rgba(255, 100, 100, 0.7);
+      color: #ff6666;
+    }
+
+    .action-btn.fire.pressed {
+      background: rgba(255, 100, 100, 0.6);
+    }
+
+    .action-btn.bomb {
+      background: rgba(255, 200, 50, 0.3);
+      border-color: rgba(255, 200, 50, 0.7);
+      color: #ffc832;
+      width: 60px;
+      height: 60px;
+      font-size: 12px;
+    }
+
+    .action-btn.bomb.pressed {
+      background: rgba(255, 200, 50, 0.6);
+    }
+
+    /* Landscape orientation message */
+    .rotate-message {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #05060a;
+      z-index: 9999;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 18px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .rotate-message svg {
+      width: 80px;
+      height: 80px;
+      margin-bottom: 20px;
+      animation: rotate-hint 2s ease-in-out infinite;
+    }
+
+    @keyframes rotate-hint {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(90deg); }
+    }
+
+    /* Show rotate message on mobile portrait */
+    @media screen and (max-width: 900px) and (orientation: portrait) {
+      .rotate-message.mobile {
+        display: flex;
+      }
+    }
+
+    /* Mobile-specific styles */
+    @media screen and (max-width: 900px), (pointer: coarse) {
+      .controls {
+        font-size: 14px;
+        gap: 8px 20px;
+        padding: 12px 16px;
+      }
+
+      .card {
+        padding: 16px;
+        width: min(380px, 88vw);
+      }
+
+      .logo {
+        width: 200px;
+      }
+
+      .hud {
+        font-size: 12px;
+      }
+
+      .pill {
+        padding: 6px 10px;
+      }
+    }
+
+    /* Mobile controls info in menu */
+    .controls-mobile {
+      display: none;
+    }
+
+    .controls-desktop {
+      display: grid;
+    }
+
+    @media screen and (max-width: 900px), (pointer: coarse) {
+      .controls-mobile {
+        display: block;
+        font-size: 14px;
+        margin: 16px 0;
+        padding: 12px 16px;
+        background: rgba(100, 200, 255, 0.08);
+        border-radius: 12px;
+        border: 1px solid rgba(100, 200, 255, 0.15);
+        text-align: center;
+        line-height: 1.8;
+      }
+
+      .controls-desktop {
+        display: none;
+      }
+    }
   </style>
 </head>
 <body>
+  <!-- Rotate message for mobile portrait -->
+  <div class="rotate-message" id="rotateMessage">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <rect x="4" y="2" width="16" height="20" rx="2" ry="2"/>
+      <line x1="12" y1="18" x2="12" y2="18"/>
+    </svg>
+    <div>Please rotate your device to landscape mode</div>
+  </div>
+
   <div id="wrap">
     <canvas id="game"></canvas>
+
+    <!-- Mobile Controls -->
+    <div class="mobile-controls" id="mobileControls">
+      <div class="joystick-area" id="joystickArea">
+        <div class="joystick-base">
+          <div class="joystick-stick" id="joystickStick"></div>
+        </div>
+      </div>
+      <div class="action-buttons">
+        <div class="action-btn bomb" id="bombBtn">BOMB</div>
+        <div class="action-btn fire" id="fireBtn">FIRE</div>
+      </div>
+    </div>
 
     <div class="hud">
       <div class="left">
@@ -191,11 +401,16 @@
       <div class="card">
         <img src="Game logo.png" alt="StarStrike" class="logo" />
         <div class="highscore" id="highScoreDisplay">High Score: 0</div>
-        <div class="controls">
+        <div class="controls controls-desktop">
           <span>Move:</span> <b>WASD / Arrows</b>
           <span>Shoot:</span> <b>Space</b>
           <span>Bomb:</span> <b>B</b>
           <span>Pause:</span> <b>P</b>
+        </div>
+        <div class="controls-mobile">
+          <b>Left Joystick</b> - Move ship<br/>
+          <b>Auto-shoot</b> enabled<br/>
+          <b>FIRE</b> - Manual fire &nbsp; <b>BOMB</b> - Special attack
         </div>
         <div class="sub">
           Survive endless waves. Boss every 5 waves.<br/>
@@ -374,6 +589,150 @@
       keys.add(e.key);
     });
     window.addEventListener("keyup", (e) => keys.delete(e.key));
+
+    // ---------- Mobile Detection & Controls ----------
+    const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.matchMedia('(pointer: coarse)').matches;
+    const mobileControls = document.getElementById('mobileControls');
+    const rotateMessage = document.getElementById('rotateMessage');
+    const joystickArea = document.getElementById('joystickArea');
+    const joystickStick = document.getElementById('joystickStick');
+    const fireBtn = document.getElementById('fireBtn');
+    const bombBtn = document.getElementById('bombBtn');
+
+    // Mobile control state
+    let joystickActive = false;
+    let joystickTouchId = null;
+    let joystickX = 0;  // -1 to 1
+    let joystickY = 0;  // -1 to 1
+    let mobileFirePressed = false;
+    let mobileBombPressed = false;
+    let autoShootEnabled = false;
+
+    // Show mobile controls and rotate message on mobile
+    if (isMobile) {
+      rotateMessage.classList.add('mobile');
+    }
+
+    function enableMobileControls() {
+      if (isMobile) {
+        mobileControls.classList.add('active');
+        autoShootEnabled = true;
+      }
+    }
+
+    function disableMobileControls() {
+      mobileControls.classList.remove('active');
+    }
+
+    // Joystick touch handling
+    joystickArea.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const touch = e.changedTouches[0];
+      joystickTouchId = touch.identifier;
+      joystickActive = true;
+      updateJoystick(touch);
+    }, { passive: false });
+
+    joystickArea.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (let touch of e.changedTouches) {
+        if (touch.identifier === joystickTouchId) {
+          updateJoystick(touch);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    joystickArea.addEventListener('touchend', (e) => {
+      for (let touch of e.changedTouches) {
+        if (touch.identifier === joystickTouchId) {
+          joystickActive = false;
+          joystickTouchId = null;
+          joystickX = 0;
+          joystickY = 0;
+          joystickStick.style.transform = 'translate(-50%, -50%)';
+          break;
+        }
+      }
+    });
+
+    joystickArea.addEventListener('touchcancel', () => {
+      joystickActive = false;
+      joystickTouchId = null;
+      joystickX = 0;
+      joystickY = 0;
+      joystickStick.style.transform = 'translate(-50%, -50%)';
+    });
+
+    function updateJoystick(touch) {
+      const rect = joystickArea.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const maxRadius = rect.width / 2 - 30; // Account for stick size
+
+      let dx = touch.clientX - centerX;
+      let dy = touch.clientY - centerY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      // Clamp to max radius
+      if (dist > maxRadius) {
+        dx = (dx / dist) * maxRadius;
+        dy = (dy / dist) * maxRadius;
+      }
+
+      // Normalize to -1 to 1
+      joystickX = dx / maxRadius;
+      joystickY = dy / maxRadius;
+
+      // Update stick visual position
+      const stickOffset = 30; // Half of stick size
+      joystickStick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    }
+
+    // Fire button touch handling
+    fireBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      mobileFirePressed = true;
+      fireBtn.classList.add('pressed');
+    }, { passive: false });
+
+    fireBtn.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      mobileFirePressed = false;
+      fireBtn.classList.remove('pressed');
+    });
+
+    fireBtn.addEventListener('touchcancel', () => {
+      mobileFirePressed = false;
+      fireBtn.classList.remove('pressed');
+    });
+
+    // Bomb button touch handling
+    bombBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      mobileBombPressed = true;
+      bombBtn.classList.add('pressed');
+      // Trigger bomb immediately
+      if (running && !gameOver && !paused) {
+        useBomb();
+      }
+    }, { passive: false });
+
+    bombBtn.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      mobileBombPressed = false;
+      bombBtn.classList.remove('pressed');
+    });
+
+    bombBtn.addEventListener('touchcancel', () => {
+      mobileBombPressed = false;
+      bombBtn.classList.remove('pressed');
+    });
+
+    // Prevent default touch behavior on game area to avoid scrolling
+    document.getElementById('wrap').addEventListener('touchmove', (e) => {
+      if (running) e.preventDefault();
+    }, { passive: false });
 
     // ---------- Helpers ----------
     function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
@@ -1675,6 +2034,7 @@
       startBtn.style.display = "none";
       restartBtn.style.display = "inline-flex";
       shareBtn.style.display = "inline-flex";
+      disableMobileControls();
 
       // Show final score
       const highScoreText = isNewHighScore ? ' (New High Score!)' : '';
@@ -1736,6 +2096,7 @@
       restartBtn.style.display = "none";
       shareBtn.style.display = "none";
       finalScoreDisplay.style.display = "none";
+      disableMobileControls();
       updateHighScoreDisplay();
     }
 
@@ -1778,21 +2139,28 @@
         if (s.x < -10) { s.x = W + 10; s.y = rand(0, H); }
       });
 
-      // Player input
+      // Player input - keyboard
       const up = keys.has("w") || keys.has("W") || keys.has("ArrowUp");
       const down = keys.has("s") || keys.has("S") || keys.has("ArrowDown");
       const left = keys.has("a") || keys.has("A") || keys.has("ArrowLeft");
       const right = keys.has("d") || keys.has("D") || keys.has("ArrowRight");
 
       let vx = 0, vy = 0;
-      if (up) vy -= 1;
-      if (down) vy += 1;
-      if (left) vx -= 1;
-      if (right) vx += 1;
 
-      if (vx !== 0 && vy !== 0) {
-        const inv = 1 / Math.sqrt(2);
-        vx *= inv; vy *= inv;
+      // Use joystick on mobile, keyboard on desktop
+      if (isMobile && joystickActive) {
+        vx = joystickX;
+        vy = joystickY;
+      } else {
+        if (up) vy -= 1;
+        if (down) vy += 1;
+        if (left) vx -= 1;
+        if (right) vx += 1;
+
+        if (vx !== 0 && vy !== 0) {
+          const inv = 1 / Math.sqrt(2);
+          vx *= inv; vy *= inv;
+        }
       }
 
       player.x += vx * player.speed * dt;
@@ -1800,14 +2168,15 @@
       player.x = clamp(player.x, 20, W - player.w - 20);
       player.y = clamp(player.y, 50, H - player.h - 20);
 
-      // Shooting
+      // Shooting - auto-shoot on mobile, or manual fire button, or keyboard
       player.fireCooldown -= dt;
-      if (keys.has(" ") && player.fireCooldown <= 0) {
+      const shouldShoot = keys.has(" ") || mobileFirePressed || (autoShootEnabled && isMobile);
+      if (shouldShoot && player.fireCooldown <= 0) {
         shootPlayer();
         player.fireCooldown = getWeaponStats().fireRate;
       }
 
-      // Bomb
+      // Bomb (keyboard only - mobile bomb handled by touch event)
       if (keysJustPressed.has("b") || keysJustPressed.has("B")) {
         useBomb();
       }
@@ -2368,6 +2737,7 @@
       running = true;
       gameOver = false;
       last = performance.now();
+      enableMobileControls();
     });
 
     restartBtn.addEventListener("click", () => {
@@ -2376,6 +2746,7 @@
       overlay.style.display = "none";
       running = true;
       last = performance.now();
+      enableMobileControls();
     });
 
     shareBtn.addEventListener("click", () => {
