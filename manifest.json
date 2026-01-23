@@ -1,0 +1,18 @@
+{
+  "name": "StarStrike",
+  "short_name": "StarStrike",
+  "description": "Survive endless waves of enemies in this action-packed space shooter!",
+  "start_url": "/space-shooter/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#05060a",
+  "theme_color": "#05060a",
+  "icons": [
+    {
+      "src": "Game%20logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

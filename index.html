@@ -4,8 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="screen-orientation" content="landscape" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#05060a" />
   <title>StarStrike</title>
   <link rel="icon" type="image/png" href="Game%20logo.png" />
+  <link rel="apple-touch-icon" href="Game%20logo.png" />
+  <link rel="manifest" href="manifest.json" />
 
   <!-- TODO: Update URL when game is hosted -->
   <meta property="og:title" content="StarStrike" />
@@ -505,8 +511,7 @@
         </div>
         <div class="controls-mobile">
           <b>Left Joystick</b> - Move ship<br/>
-          <b>Auto-shoot</b> enabled<br/>
-          <b>FIRE</b> - Manual fire &nbsp; <b>BOMB</b> - Special attack
+          <b>FIRE</b> - Shoot &nbsp; <b>BOMB</b> - Special attack
         </div>
         <div class="sub">
           Survive endless waves. Boss every 5 waves.<br/>
@@ -533,10 +538,49 @@
     const ctx = canvas.getContext("2d");
     let W, H;
 
+    // Target aspect ratio for mobile (16:9)
+    const TARGET_ASPECT = 16 / 9;
+
     function resize() {
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      W = window.innerWidth;
-      H = window.innerHeight;
+      const viewW = window.innerWidth;
+      const viewH = window.innerHeight;
+
+      // Check if mobile (touch device detection happens later, so use simpler check here)
+      const isMobileDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) ||
+                             /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+      if (isMobileDevice && viewW > viewH) {
+        // Mobile landscape - maintain aspect ratio with letterboxing
+        const viewAspect = viewW / viewH;
+
+        if (viewAspect > TARGET_ASPECT) {
+          // Viewport is wider than 16:9 - letterbox on sides
+          H = viewH;
+          W = Math.floor(viewH * TARGET_ASPECT);
+        } else {
+          // Viewport is narrower than 16:9 - letterbox top/bottom
+          W = viewW;
+          H = Math.floor(viewW / TARGET_ASPECT);
+        }
+
+        // Center the canvas
+        canvas.style.position = 'absolute';
+        canvas.style.left = Math.floor((viewW - W) / 2) + 'px';
+        canvas.style.top = Math.floor((viewH - H) / 2) + 'px';
+        canvas.style.width = W + 'px';
+        canvas.style.height = H + 'px';
+      } else {
+        // Desktop or mobile portrait - use full viewport
+        W = viewW;
+        H = viewH;
+        canvas.style.position = '';
+        canvas.style.left = '';
+        canvas.style.top = '';
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+      }
+
       canvas.width = Math.floor(W * dpr);
       canvas.height = Math.floor(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -719,7 +763,7 @@
     function enableMobileControls() {
       if (isMobile) {
         mobileControls.classList.add('active');
-        autoShootEnabled = true;
+        // No auto-shoot - player uses fire button
       }
     }
 
@@ -2271,9 +2315,9 @@
       player.x = clamp(player.x, 20, W - player.w - 20);
       player.y = clamp(player.y, 50, H - player.h - 20);
 
-      // Shooting - auto-shoot on mobile, or manual fire button, or keyboard
+      // Shooting - fire button (mobile) or spacebar (keyboard)
       player.fireCooldown -= dt;
-      const shouldShoot = keys.has(" ") || mobileFirePressed || (autoShootEnabled && isMobile);
+      const shouldShoot = keys.has(" ") || mobileFirePressed;
       if (shouldShoot && player.fireCooldown <= 0) {
         shootPlayer();
         player.fireCooldown = getWeaponStats().fireRate;
