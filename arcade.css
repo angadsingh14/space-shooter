@@ -1,0 +1,63 @@
+#wrap {background:#070b1d url(assets/orbit.jpg) center/cover no-repeat}
+body.playing #wrap {background:#04081c;isolation:isolate}
+body:not(.playing) .hud,body:not(.playing) #pause {display:none}
+#overlay {flex-direction:column; gap:2vh; background:radial-gradient(ellipse at 50% 64%,#060923d9,transparent 75%)}
+#fighter {width:min(40vw,37vh);margin:-4vh 0;transform:rotate(-15deg);filter:drop-shadow(-12px 4px 18px #1da9ff88);animation:float 4s ease-in-out infinite}
+@keyframes float {50%{translate:0 -8px}}
+@media(prefers-reduced-motion:reduce){#fighter{animation:none}}
+h1 {margin:0;font:italic 1000 min(13vw,15vh)/1 Arial,sans-serif;letter-spacing:-.075em;transform:skew(-6deg) scaleX(1.08);filter:drop-shadow(0 5px #4c1b82) drop-shadow(0 3px #090724)}
+h1 span {padding:0 .12em;background:linear-gradient(white 24%,#78efff 49%,#5583dd 50%,#c4faff 79%);background-clip:text;color:transparent}
+h1 span+span {margin-left:-.21em;background-image:linear-gradient(#fff7ce 14%,#ffaf79 49%,#fb326e 50%,#ff91d0 90%)}
+#highScoreDisplay,#finalScore {color:#ffe595;font:bold clamp(12px,2vh,19px) monospace;letter-spacing:.12em;text-transform:uppercase}
+#overlay p {margin:0;font:500 clamp(13px,2vh,18px)/1.55 system-ui;color:#edeaff}
+#overlay .btnRow {margin:1vh 0;pointer-events:auto}
+#startBtn,#restartBtn {background:#61f7fa;color:#09112c;border:none;border-radius:0;box-shadow:0 5px #168aaf;padding:clamp(10px,1.8vh,20px) 3em;font:900 clamp(14px,2.3vh,24px) Arial;letter-spacing:.1em;transform:skew(-9deg)}
+#startBtn:hover,#restartBtn:hover {background:white}
+#overlay .controls-desktop {grid-auto-flow:column;gap:1.4em;font:bold clamp(11px,1.8vh,16px) monospace}
+kbd {display:inline-block;padding:.35em .55em;background:#161433;border:1px solid #9486c7;border-bottom-width:3px;border-radius:5px}
+#tools {position:absolute;right:12px;top:10px;display:flex;gap:6px;z-index:12}
+#tools button {background:#0c1232dd;padding:8px;font:700 12px monospace}
+.hud {right:185px}
+.hud .pill {border-radius:4px;background:#0a102bdb}
+#scorePill {color:#69faff}
+#progress {position:absolute;top:0;left:0;height:3px;background:#66faff;box-shadow:0 0 8px cyan}
+#chain {position:absolute;top:55px;left:16px;color:#ffdc73;font:bold 16px monospace}
+@media(max-height:540px),(max-width:900px){
+ #tools {right:5px;top:6px}
+ #tools button {font-size:10px;padding:5px}
+ .hud {right:138px;left:4px;top:6px;font: bold clamp(8px,1.4vw,11px) monospace}
+ .hud .left,.hud .right {gap:3px}
+ .hud .pill {padding:5px 3px}
+ #chain {top:34px;font-size:12px}
+ #overlay {padding:0;align-items:center;gap:1.6vh}
+ #overlay .controls-mobile {background:none;border:none;padding:0;margin:0}
+ #overlay p {font-size:12px}
+ #overlay .btnRow {margin:0 0 4px}
+ #fighter {width:29vh;max-width:55vw}
+}
+@media(max-width:600px){#overlay .controls-desktop{grid-template-columns:auto auto;grid-auto-flow:row;gap:8px}}
+.hud .pill {background:linear-gradient(120deg,#131b39ed,#090d22cc);border:1px solid #7286ac52;border-left:3px solid currentColor;border-radius:2px;box-shadow:0 3px 12px #01051855}
+#healthPill {color:#79ffc0}
+#weaponPill {color:#cbb0ff}
+#bombPill {color:#ffd38e}
+#wavePill {color:#f8ecff}
+#tools button {border-color:#739cba88;border-radius:4px;letter-spacing:.05em}
+#tools button:hover,#tools button:focus-visible {background:#204972}
+#progress {pointer-events:none}
+.joystick-base {background:repeating-radial-gradient(circle,#1c98b833 0 17%,#79faff70 18%,#07142b55 19% 33%);border:1px solid #85edffad;box-shadow:inset 0 0 22px #52e4ff66}
+.joystick-stick {background:radial-gradient(circle at 40% 30%,#8df8ffcc,#2384acaa 65%);border-color:#afffff;box-shadow:0 0 12px #37d6fc77}
+.action-btn.fire,.action-btn.bomb {background:#12102bb8;box-shadow:inset 0 0 16px currentColor;border:2px solid currentColor;font:italic 900 14px Arial;letter-spacing:.05em}
+.action-btn.fire {color:#ff849a}
+.action-btn.bomb {color:#ffdb85}
+.action-btn.pressed {color:white}
+@media(max-height:420px){
+ #overlay {gap:1.2vh}
+ #overlay #finalScore {font-size:11px}
+ #overlay .controls-mobile {line-height:1.1}
+ #overlay p {font-size:11px}
+ #overlay .btnRow button {padding:8px 18px}
+}
+#sky {display:none;position:absolute;inset:0;overflow:hidden;opacity:.57;z-index:-1}
+body.playing #sky {display:block}
+#sky > div {position:absolute;inset:-14%;background:center/cover no-repeat}
+#destination {opacity:0}
