@@ -30,7 +30,7 @@ class StarAudio {
   mix(muted, musicOff, paused) {
     const now = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(muted || paused ? 0 : .85, now, .012);
-    this.music.gain.setTargetAtTime(musicOff ? 0 : .55, now, .03);
+    this.music.gain.setTargetAtTime(musicOff ? 0 : (this.musicLevel ?? .55), now, .03);
     this.silent = muted || paused;
     this.musicOff = musicOff;
   }
@@ -71,42 +71,93 @@ class StarAudio {
     source.stop(time+duration+.005);
   }
 
+  // A fast-decaying FM transient leaves a round, quieter tone behind it.
+  // Keep modulation independent of the music bus and its delay.
+  plasma(time, from, to, ratio, depth, duration, level, pan) {
+    const ctx = this.ctx;
+    const carrier = ctx.createOscillator();
+    const mod = ctx.createOscillator();
+    const amount = this.bus(carrier.frequency, 0);
+    mod.connect(amount);
+    const env = this.bus(this.fx, 0);
+    if (ctx.createStereoPanner && pan) {
+      const stereo = ctx.createStereoPanner();
+      stereo.pan.value = pan;
+      carrier.connect(stereo);
+      stereo.connect(env);
+    } else {
+      carrier.connect(env);
+    }
+    const end = time + duration;
+    carrier.frequency.setValueAtTime(from,time);
+    carrier.frequency.exponentialRampToValueAtTime(to,end);
+    mod.frequency.setValueAtTime(from*ratio,time);
+    mod.frequency.exponentialRampToValueAtTime(to*ratio,end);
+    amount.gain.setValueAtTime(from*depth,time);
+    amount.gain.exponentialRampToValueAtTime(1,time+duration*.57);
+    env.gain.setValueAtTime(0,time);
+    env.gain.linearRampToValueAtTime(level,time+.004);
+    env.gain.exponentialRampToValueAtTime(.0001,end);
+    for (const osc of [carrier,mod]) {
+      osc.start(time);
+      osc.stop(end+.005);
+    }
+  }
+
   effect(name, pan=0, notes=[]) {
     if (this.silent) return;
     const now = this.ctx.currentTime;
     const gap = {hit:.052, explode:.075, enemyShoot:.09, shoot:.05, powerup:.08}[name];
     if (gap && now-this.last.get(name)<gap) return;
+    // Let the first shot cut through, then settle back under the score.
+    const elapsed = now - (this.last.get(name) ?? -Infinity);
+    const firing = ['shoot','scatter','laser','missile'].includes(name);
+    const accent = firing && elapsed < .32 ? .68 : 1;
     this.last.set(name,now);
     const v = (type,a,b,len,vol,delay=0,attack=.004,position=pan) =>
-      this.voice(this.fx,now+delay,type,a,b,len,vol,position,attack);
+      this.voice(this.fx,now+delay,type,a,b,len,vol*accent,position,attack);
     const pitch = .96+Math.random()*.08;
+    const beam = (from,to,ratio,depth,len,vol,delay=0,side=pan) =>
+      this.plasma(now+delay,from*pitch,to,ratio,depth,len,vol*accent,side);
     switch(name) {
+      case 'warning':
+        v('sine',584,584,.11,.058);
+        v('sine',784,784,.125,.063,.115);
+        break;
       case 'shoot':
-        v('triangle',920*pitch,155,.115,.095);
-        v('sine',260,87,.09,.105);
-        v('noise',3800,1000,.045,.075);
+        // Plasma bolt: hollow discharge, then a short resonant reflection.
+        v('sine',191*pitch,72,.102,.098,0,.002);
+        beam(430,116,1.53,1.28,.139,.065);
+        beam(286,130,1.51,.46,.09,.022,.033,.24);
         break;
       case 'scatter':
-        for (const side of [-1,1]) v('noise',4100,380,.21,.18,.008*(side+1),.003,side*.48);
-        v('triangle',390*pitch,75,.18,.18);
+        // A central thump splits into two diverging ion trails.
+        v('sine',162*pitch,56,.155,.13);
+        v('noise',1310,330,.102,.096);
+        beam(344,112,2.22,2.1,.177,.064,0,-.58);
+        beam(382,174,1.73,1.7,.196,.055,.009,.58);
         break;
       case 'laser':
-        v('sine',480,1960,.085,.12);
-        v('triangle',1430,410,.26,.095,.04);
-        v('sine',1440,418,.24,.05,.054);
+        // Detuned beams converge on a shared pitch.
+        beam(485,319,2.01,.82,.238,.055,0,-.32);
+        beam(498,319,1.99,.78,.234,.047,.003,.32);
+        v('sine',234,159,.172,.049,.009,.012);
+        v('noise',1420,540,.105,.042);
         break;
       case 'missile':
-        v('sine',210,54,.18,.22);
-        v('noise',260,3200,.47,.22,.015,.06);
-        v('triangle',130,510,.38,.075,.02,.055);
+        // Launch, engine ignition, then a receding drive tone.
+        v('sine',156*pitch,45,.195,.143);
+        v('noise',840,265,.16,.146,0,.003);
+        beam(136,355,2.71,2.4,.35,.061,.024);
+        v('noise',390,1420,.32,.082,.018,.046);
         break;
       case 'enemyShoot':
-        v('triangle',430*pitch,185,.16,.075);
-        v('sine',640,240,.12,.04,.018);
+        beam(303,188,2.48,1.65,.147,.041);
+        v('noise',1040,520,.08,.042);
         break;
       case 'hit':
-        v('noise',2900,480,.074,.125);
-        v('triangle',750*pitch,160,.06,.075);
+        v('noise',2100*pitch,660,.063,.092,0,.002);
+        v('noise',570,235,.078,.113);
         break;
       case 'explode':
       case 'bomb':
@@ -174,8 +225,11 @@ class StarAudio {
       const i = this.step%8;
       const bar = Math.floor(this.step/8);
       const root = track.root*2**(track.bass[bar%4]/12);
-      const note = track.melody[(i+(bar%2)*8)];
-      if (i===0 || i===4 || (this.index===4 && i%2===0))
+      const note = track.melody[i+(bar%2)*8];
+      if(bar%8>=4 && i%4===0){
+        this.voice(this.music,t,'sine',root*3,root*3,beat*4,.049,.4,.1,true);
+      }
+      if (i===0 || i===4 || (this.index%5===4 && i%2===0))
         this.voice(this.music,t,'sine',135,41,.26,.19);
       if (i===2 || i===6) this.voice(this.music,t,'noise',2100,540,.16,.083);
       if (i%2) this.voice(this.music,t,'noise',7100,4900,.066,.056,.2);
@@ -196,6 +250,11 @@ class StarAudio {
     {bpm:118, root:82.41, bass:[0,3,-2,-5], rhythm:[0,2,5], melody:[12,19,null,15,14,null,10,null,7,null,14,15,null,12,null,7]},
     {bpm:124, root:55, bass:[0,0,3,-2], rhythm:[0,1,3,5,6], melody:[0,null,0,null,7,6,null,3,0,null,12,null,10,null,7,6]},
     {bpm:132, root:65.41, bass:[0,-2,-5,3], rhythm:[0,3,5,7], melody:[null,7,10,null,12,null,15,14,null,10,7,5,null,7,null,3]},
-    {bpm:148, root:61.74, bass:[0,1,0,-2], rhythm:[0,1,2,4,5,6], melody:[0,12,0,12,1,null,7,6,0,12,3,12,1,0,null,6]}
+    {bpm:148, root:61.74, bass:[0,1,0,-2], rhythm:[0,1,2,4,5,6], melody:[0,12,0,12,1,null,7,6,0,12,3,12,1,0,null,6]},
+    {bpm:112,root:87.31,bass:[0,-5,-2,3],rhythm:[0,3,6],melody:[12,7,null,15,19,null,17,15,12,null,10,7,null,14,15,19]},
+    {bpm:128,root:65.41,bass:[0,0,-2,1],rhythm:[0,2,3,6],melody:[0,3,null,7,6,3,1,null,12,7,3,null,0,7,6,null]},
+    {bpm:114,root:69.3,bass:[0,-5,-2,1],rhythm:[0,3,5],melody:[null,7,null,12,13,null,7,null,15,null,10,null,7,6,null,1]},
+    {bpm:139,root:58.27,bass:[0,3,1,-2],rhythm:[0,1,3,4,6],melody:[0,7,0,12,1,8,1,13,3,10,3,15,1,null,6,7]},
+    {bpm:156,root:73.42,bass:[0,-1,3,-5],rhythm:[0,1,2,3,4,6],melody:[12,0,7,0,13,1,8,1,15,3,10,3,7,6,1,0]}
   ];
 }

@@ -64,3 +64,64 @@ body.playing #sky {display:block}
 body.playing:not(.paused) #music {display:none}
 #tools button:disabled {opacity:.55;cursor:default}
 body.paused #music {position:absolute;right:0;top:calc(100% + 6px)}
+
+/* Flight deck and intermission */
+#overlay {gap:1.6vh;overflow:auto;pointer-events:auto}
+#fighter {width:min(35vw,31vh);margin:-5vh 0}
+#loadout,#mixer {display:flex;gap:10px;align-items:center;justify-content:center}
+#loadout select {color:#defaff;background:#101932ed;border:1px solid #5882a6;border-radius:5px;padding:9px 13px;font:700 14px monospace;cursor:pointer}
+#loadout select:focus-visible,button:focus-visible {outline:2px solid #71ffff;outline-offset:3px}
+#weaponPill {pointer-events:auto;cursor:pointer;color:#c9baff;font:inherit;text-transform:none;letter-spacing:0}
+#healthPill {letter-spacing:1px}
+#mixer {position:absolute;right:14px;top:54px;z-index:11;flex-direction:column;align-items:end;font:12px monospace;color:#c5d3ee}
+#mixer input {width:86px;accent-color:#6afaff;vertical-align:middle}
+body.playing:not(.paused) #mixer,.docked #pause,.won #fighter {display:none}
+body.paused #mixer {top:90px}
+.won #wrap {background-image:url(assets/dawn.jpg)}
+#dock {position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2vh;background:linear-gradient(#080c21b0,#060b1bd9);text-align:center}
+#dock[hidden]{display:none}
+#dock h2 {font:italic 900 clamp(22px,5vh,50px) Arial;text-transform:uppercase;margin:0}
+#dock p,#log {font:600 clamp(11px,1.9vh,16px) monospace;margin:0;color:#ccd7ed}
+#log {color:#78ecff;text-transform:uppercase;letter-spacing:.1em}
+#route {display:flex;gap:clamp(3px,1vw,12px);margin:1vh 0}
+#route span {font:bold 12px monospace;padding:6px;border-bottom:2px solid #456083;color:#94a7bf}
+#route .done {color:#61ebbe;border-color:currentColor}
+#route .next {color:#081229;background:#78faff;border-color:#fff}
+#options {display:grid;grid-template-columns:repeat(3,1fr);gap:1.3vw;width:min(92vw,870px)}
+#options button {text-align:left;display:flex;flex-direction:column;gap:1.5vh;background:linear-gradient(145deg,#263757ed,#0a122b);padding:clamp(10px,2.5vw,26px);text-transform:none;letter-spacing:0;border:1px solid #5c79a1;border-top:3px solid #74e3ff}
+#options button:nth-child(2){border-top-color:#cca1ff}
+#options button:nth-child(3){border-top-color:#ffc879}
+#options button:hover,#options button:focus-visible{background:#204269;transform:translateY(-3px)}
+#options small {color:#9ccaf0;font:bold 14px monospace}
+#options strong {font:800 clamp(14px,2vw,23px) Arial}
+#options span {font:400 clamp(12px,1.3vw,16px)/1.4 system-ui;color:#dbe4fd}
+#finalScore {max-width:92%;line-height:1.6}
+@media(max-height:600px),(max-width:820px){
+  #mixer{top:34px;right:6px;gap:1px;font-size:10px}
+  #mixer input{width:58px}
+  #loadout select{padding:4px;font-size:11px}
+  #fighter {width:24vh;margin:-4vh 0}
+  #overlay h1 {font-size:min(13vw,12vh)}
+  #overlay {gap:1.4vh}
+  .joystick-area,.joystick-base {width:96px;height:96px}
+  .joystick-stick {width:40px;height:40px}
+  .mobile-controls.active{padding:10px 14px}
+  .action-btn.fire,.action-btn.bomb{height:56px;width:56px;font-size:12px}
+  .hud {right:136px}
+  .hud .pill {white-space:nowrap;font-size:clamp(8px,1.4vw,11px)}
+  #healthPill {letter-spacing:0}
+  #options button{padding:10px}
+  #dock {gap:1.6vh}
+}
+@media(max-height:380px){
+  #brief {display:none}
+  #dock #log{margin-top:16px}
+  #options small {display:none}
+}
+body.docked .hud,body.docked #progress,body.docked #chain{visibility:hidden}
+@media(max-width:620px){
+ #loadout {gap:4px}
+ #loadout select {max-width:30vw;padding:4px 1px}
+ #mixer input {width:48px}
+ .hud .left,.hud .right {gap:2px}
+}

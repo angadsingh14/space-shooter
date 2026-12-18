@@ -1,7 +1,7 @@
 {
   "name": "StarStrike",
   "short_name": "StarStrike",
-  "description": "Survive endless waves of enemies in this action-packed space shooter!",
+  "description": "Fight through ten worlds or test your skills in endless mode.",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",

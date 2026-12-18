@@ -15,7 +15,7 @@
 
   <!-- TODO: Update URL when game is hosted -->
   <meta property="og:title" content="StarStrike" />
-  <meta property="og:description" content="Survive endless waves of enemies in this action-packed space shooter! Boss every 5 waves. Can you beat the high score?" />
+  <meta property="og:description" content="Fight through ten worlds, customize your fighter and take on the Sovereign! Boss every 5 waves. Can you beat the high score?" />
   <meta property="og:image" content="https://angadsingh14.github.io/starstrike/assets/icon.png" />
   <meta property="og:url" content="https://angadsingh14.github.io/starstrike" />
   <meta property="og:type" content="website" />
@@ -23,7 +23,7 @@
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="StarStrike" />
-  <meta name="twitter:description" content="Survive endless waves of enemies in this action-packed space shooter!" />
+  <meta name="twitter:description" content="Fight through ten worlds, customize your fighter and take on the Sovereign!" />
   <meta name="twitter:image" content="https://angadsingh14.github.io/starstrike/assets/icon.png" />
 
   <style>
@@ -461,7 +461,7 @@
     }
   </style>
   <link rel="preload" href="assets/orbit.jpg" as="image">
-  <link rel="stylesheet" href="arcade.css">
+  <link rel="stylesheet" href="arcade.css?v=campaign">
 </head>
 <body>
   <!-- Rotate message for mobile portrait -->
@@ -494,7 +494,7 @@
       <div class="left">
         <div class="pill" id="scorePill">Score: 0</div>
         <div class="pill" id="healthPill">HP: 3</div>
-        <div class="pill" id="weaponPill">Basic Lv.1</div>
+        <button class="pill" id="weaponPill" title="Switch weapon (Q)">Pulse</button>
       </div>
       <div class="right">
         <div class="pill" id="bombPill">Bombs: 0</div>
@@ -507,7 +507,12 @@
       <h1><span>STAR</span><span>STRIKE</span></h1>
       <div id="highScoreDisplay"></div>
       <div id="finalScore" style="display:none"></div>
-      <p>Boss every 5 waves. Chain kills within 3 seconds for up to 5× points.</p>
+      <div id="loadout">
+        <select id="mode" aria-label="Game mode"><option value="campaign">Campaign · 10 worlds</option><option value="endless">Endless</option></select>
+        <select id="craft" aria-label="Ship"><option value="icon">Falcon</option><option value="swift" disabled>Swift · clear W2</option><option value="bulwark" disabled>Bulwark · clear W5</option></select>
+        <select id="gun" aria-label="Starting weapon"><option value="basic">Pulse</option><option value="spread">Scatter</option><option value="laser">Lance</option><option value="missile">Seeker</option></select>
+      </div>
+      <p id="brief">Survive ten worlds. Upgrade your ship after each crossing.</p>
       <div class="btnRow">
         <button id="startBtn">▶ Start game</button>
         <button id="restartBtn" style="display:none">▶ Play again</button>
@@ -516,10 +521,20 @@
       <div class="controls-desktop">
         <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> Move</span>
         <span><kbd>Space</kbd> Fire</span>
+        <span><kbd>Q</kbd> Switch</span>
         <span><kbd>B</kbd> Bomb</span>
         <span><kbd>P</kbd> Pause</span>
       </div>
-      <div class="controls-mobile">Move with the joystick · Hold FIRE to shoot · Tap BOMB to blast</div>
+      <div class="controls-mobile">Move with the joystick · Hold FIRE to shoot · Tap weapon to switch</div>
+    </div>
+    <section id="dock" hidden aria-label="Select an upgrade">
+      <div id="log"></div><div id="route"></div>
+      <h2 id="heading"></h2><p>Choose one upgrade for this run</p>
+      <div id="options"></div>
+    </section>
+    <div id="mixer">
+      <label>Music <input id="musicLevel" type="range" min="0" max="100" value="55"></label>
+      <label>Effects <input id="fxLevel" type="range" min="0" max="100" value="85"></label>
     </div>
     <div id="tools">
       <button id="pause">Pause</button>
@@ -530,10 +545,10 @@
     <div id="chain"></div>
   </div>
 
-  <script src="audio.js"></script>
+  <script src="audio.js?v=campaign"></script>
   <script>
     // ============================================
-    // SPACE IMPACT - Full Game
+    // StarStrike
     // ============================================
 
     // ---------- Canvas Setup ----------
@@ -603,7 +618,7 @@
       try {
         if (!audio) audio = new StarAudio(new Engine());
         audio.ctx.resume().catch(()=>{});
-        audio.mix(muted, musicOff, paused);
+        syncMix();
       } catch (error) {
         console.warn('Audio unavailable', error);
       }
@@ -631,14 +646,19 @@
     const keysJustPressed = new Set();
 
     window.addEventListener("keydown", (e) => {
+      if(choosing){
+        if(!e.repeat && /^[1-3]$/.test(e.key)) $('options').children[Number(e.key)-1]?.click();
+        return;
+      }
+      if(e.target.tagName==='SELECT' || (e.target.tagName==='INPUT' && e.key.toLowerCase()!=='p'))return;
       if (!running) {
         if (!e.repeat && e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
           gameOver ? restartGame() : startGame();
         }
         return;
       }
-      if (e.repeat) return;
       if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key)) e.preventDefault();
+      if (e.repeat) return;
       if (!keys.has(e.key)) keysJustPressed.add(e.key);
       keys.add(e.key);
     });
@@ -709,9 +729,10 @@
     }
 
     function setPaused(value) {
-      if (!running) return;
+      if (!running || choosing) return;
       clearInput();
       paused = value;
+      if(!paused)document.activeElement?.blur();
       document.body.classList.toggle('paused', paused);
       if (!paused) initAudio();
       showSound();
@@ -786,7 +807,7 @@
       const rect = joystickArea.getBoundingClientRect();
       const centerX = rect.left + rect.width / 2;
       const centerY = rect.top + rect.height / 2;
-      const maxRadius = rect.width / 2 - 30; // Account for stick size
+      const maxRadius = (rect.width - joystickStick.offsetWidth) / 2;
 
       let dx = touch.clientX - centerX;
       let dy = touch.clientY - centerY;
@@ -803,7 +824,6 @@
       joystickY = dy / maxRadius;
 
       // Update stick visual position
-      const stickOffset = 30; // Half of stick size
       joystickStick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     }
 
@@ -884,6 +904,185 @@
       highScoreDisplay.textContent = `High Score: ${highScore} (Wave ${highWave})`;
     }
 
+    const $ = id => document.getElementById(id);
+    let cleared=0;
+    try {cleared=Number(localStorage.getItem('starStrikeCleared'))||0;}catch{}
+    function refreshHangar(){
+      if(cleared>=2){
+        $('craft').options[1].disabled=false;
+        $('craft').options[1].textContent='Swift · +20% speed';
+      }
+      if(cleared>=5){
+        $('craft').options[2].disabled=false;
+        $('craft').options[2].textContent='Bulwark · +2 HP';
+      }
+      $('fighter').src='assets/'+$('craft').value+'.png';
+    }
+    $('craft').onchange=refreshHangar;
+    refreshHangar();
+    const dock = $('dock');
+    let choosing=false, won=false, kills=0, bestChain=0, upgrades={}, droneTimer=0;
+    let nextEvent=0, flare=null, ripple=0, blast=null, notice='', noticeTime=0;
+    const modules = [
+      ['reactor','Overcharge','+15% weapon damage',5],
+      ['hull','Hull plating','+1 maximum hull and repair 2 HP',3],
+      ['wing','Wingmate','Add a drone that fires at nearby targets',2],
+      ['magnet','Tractor field','Pull in nearby supplies',1],
+      ['shield','Aegis','Start each world with another shield layer',3],
+      ['drive','Ion drive','+12% thrust and one bomb',2],
+      ['cache','War chest','Refill bombs and repair 1 HP',Infinity],
+      ['power','Amplifier','Raise all weapons by one level',2],
+      ['arc','Arc relay','Chain damage to a nearby enemy',2]
+    ];
+    let arcs=[];
+    function announce(text) { notice=text; noticeTime=1.5; }
+    function chooseUpgrade(){
+      const unlocked=wave>cleared ? ({2:'Swift unlocked',5:'Bulwark unlocked'})[wave] : '';
+      cleared=Math.max(wave,cleared);
+      try{localStorage.setItem('starStrikeCleared',cleared);}catch{}
+      refreshHangar();
+      if (wave===10 && $('mode').value==='campaign') {
+        won=true;
+        endGame();
+        return;
+      }
+      choosing=true;
+      clearInput();
+      disableMobileControls();
+      document.body.classList.add('docked');
+      dock.hidden=false;
+      $('route').replaceChildren(...sectors.map((stage,i)=>{
+        const dot=document.createElement('span');
+        dot.title=stage.name;
+        dot.textContent=String(i+1).padStart(2,'0');
+        dot.className=i===wave%10?'next':i<wave%10?'done':'';
+        return dot;
+      }));
+      $('heading').textContent='Next · '+sectors[wave%10].name;
+      $('log').textContent='World '+wave+' cleared   /   '+score+' pts   /   '+hp+' of '+maxHp+' HP'+(unlocked?'  /  '+unlocked:'');
+      const pool=modules.filter(([key,,,limit])=>(upgrades[key]||0)<limit &&
+        (key!=='power'||player.weaponLevel<3));
+      $('options').replaceChildren();
+      for(let i=0;i<3;i++){
+        const [key,label,desc]=pool.length ? pool.splice(Math.floor(Math.random()*pool.length),1)[0]
+          : ['bonus','Salvage','Bank '+(wave*100)+' points'];
+        const btn=document.createElement('button');
+        btn.innerHTML='<small>0'+(i+1)+'</small><strong>'+label+'</strong><span>'+desc+'</span>';
+        btn.onclick=()=>{
+          if(!choosing)return;
+          upgrades[key]=(upgrades[key]||0)+1;
+          if(key==='bonus')score+=wave*100;
+          if(key==='power')player.weaponLevel++;
+          if(key==='hull'){maxHp++;hp=Math.min(maxHp,hp+2);}
+          if(key==='drive'){player.speed+=41;bombs=Math.min(3,bombs+1);}
+          if(key==='cache'){bombs=3;hp=Math.min(maxHp,hp+1);}
+          choosing=false;
+          dock.hidden=true;
+          document.body.classList.remove('docked');
+          clearInput();
+          wave++;
+          enterSector();
+          enableMobileControls();
+          last=performance.now();
+        };
+        $('options').append(btn);
+      }
+    }
+
+    function switchGun() {
+      if(!running||paused||choosing)return;
+      player.weapon=WEAPONS[(WEAPONS.indexOf(player.weapon)+1)%4];
+      announce(weaponNames[player.weapon]+' · Lv '+player.weaponLevel);
+      playSound('powerup');
+    }
+    $('weaponPill').onclick=switchGun;
+
+    function worldEvents(dt){
+      if(!travelling && !boss && waveTimer>=nextEvent){
+        nextEvent=waveTimer+4.4;
+        switch(sector().art){
+          case 'ice': spawnEnemy('iceberg',player.y);break;
+          case 'prism': spawnEnemy('crystal',player.y);break;
+          case 'sun':
+            flare={y:clamp(player.y+16,85,H-45),time:1.65};
+            playSound('warning');break;
+          case 'nexus': spawnEnemy('mine',player.y);break;
+        }
+      }
+      if(flare){
+        flare.time-=dt;
+        if(flare.time<=.36 && Math.abs(player.y+16-flare.y)<34) takeDamage();
+        if(flare.time<=0)flare=null;
+      }
+      if(upgrades.wing && !travelling && (droneTimer-=dt)<=0){
+        droneTimer=.54;
+        for(let i=0;i<upgrades.wing;i++){
+          const y=clamp(player.y+16+(i?32:-32),35,H-10);
+          const target=[...enemies,boss].filter(e=>e&&e.x>player.x).sort((a,b)=>a.x-b.x)[0];
+          if(!target)continue;
+          const angle=Math.atan2(target.y+target.h/2-y,target.x-player.x+12);
+          bullets.push({type:'basic',x:player.x-10,y,w:12,h:4,vx:620*Math.cos(angle),vy:620*Math.sin(angle),damage:1.6});
+        }
+      }
+    }
+
+    function updateSpecial(e,dt){
+      e.damageFlash=Math.max(0,(e.damageFlash||0)-dt);
+      if(travelling)return;
+      if(e.type==='mine' && e.x<player.x+240 && !e.fired){
+        e.fired=true;
+        playSound('warning');
+        scheduleAttack(()=>{
+          if(!enemies.includes(e))return;
+          for(let i=0;i<8;i++)enemyBullets.push({x:e.x+16,y:e.y+16,w:12,h:8,vx:Math.cos(i*Math.PI/4)*195,vy:Math.sin(i*Math.PI/4)*195});
+          createExplosion(e.x+16,e.y+16,26);
+          enemies.splice(enemies.indexOf(e),1);
+        },700);
+      }
+      if(e.type==='carrier' && e.x<W-100 && !e.launched){
+        e.launched=true;
+        for(const dir of [-1,1]){
+          spawnEnemy('drone',e.y+dir*42);
+          enemies.at(-1).x=e.x;
+        }
+      }
+      if(e.type==='sniper' && e.x<W-105 && !e.fired){
+        if(e.aim==null){
+          e.aim=1.05;
+          e.targetY=player.y+16;
+          e.spd=0;
+          playSound('warning');
+        }
+        e.aim-=dt;
+        if(e.aim<=0){
+          e.fired=true;
+          e.spd=155;
+          e.fireChance=0;
+          const a=Math.atan2(e.targetY-e.y-e.h/2,-e.x);
+          enemyBullets.push({x:e.x,y:e.y+e.h/2-4,w:22,h:8,vx:650*Math.cos(a),vy:650*Math.sin(a)});
+          playSound('laser',e.x);
+        }
+      }
+    }
+
+    $('mode').onchange=()=>{
+      $('brief').textContent=$('mode').value==='campaign'?'Survive ten worlds. Upgrade your ship after each crossing.':'Loop the galaxy. Chain kills within 3 seconds for up to 5× points.';
+    };
+    for (const id of ['musicLevel','fxLevel']) {
+      const slider=$(id);
+      try {slider.value=localStorage.getItem(id)??slider.value;}catch{}
+      slider.oninput=()=>{
+        try {localStorage.setItem(id,slider.value);}catch{}
+        syncMix();
+      };
+    }
+    function syncMix(){
+      if(!audio)return;
+      audio.musicLevel=Number($('musicLevel').value)/100;
+      audio.fx.gain.setTargetAtTime(Number($('fxLevel').value)/85,audio.ctx.currentTime,.015);
+      audio.mix(muted,musicOff,paused);
+    }
+
     // ---------- Game State ----------
     let running = false;
     let gameOver = false;
@@ -895,6 +1094,10 @@
     function awardKill(enemy) {
       streak = Math.min(5, streak + 1);
       streakTime = 3;
+      if(enemy.type==='crystal' && !travelling){
+        for(const vy of [-135,135])enemyBullets.push({x:enemy.x,y:enemy.y+18,w:12,h:8,vx:-186,vy});
+      }
+      kills++;bestChain=Math.max(bestChain,streak);
       score += enemy.score * streak;
     }
     let wave = 1;
@@ -909,7 +1112,6 @@
     let waveTimer = 0;
     let spawnTimer = 0;
     let bossActive = false;
-    let bossDefeated = false;
     let waveAnnouncement = '';
     let waveAnnouncementTimer = 0;
 
@@ -942,7 +1144,7 @@
     const explosions = [];
     const particles = [];
     let boss = null;
-    let laserActive = false;
+
     const nuclearMissiles = [];  // Nuclear missile projectiles from bomb
 
     // Stars (parallax layers)
@@ -964,6 +1166,9 @@
 
     // Tight artwork bounds measured on the original 512px sprite cells.
     const fleet = {
+      bulwark:[19,15,471,481],swift:[26,52,467,409],
+      iceberg:[27,58,451,391],crystal:[37,48,437,401],mine:[41,26,448,449],
+      sniper:[17,88,468,317],carrier:[27,80,451,333],sovereign:[12,32,492,428],
       icon: [37,91,445,335], drone: [61,93,360,332], tank: [30,107,444,305],
       kamikaze: [23,140,458,236], shooter: [24,75,438,370], boss: [15,52,480,410]
     };
@@ -984,15 +1189,19 @@
     function ship(name, entity) {
       const {x,y,w,h} = entity;
       const {image,bounds} = fleet[name];
-      const ally = name === 'icon';
+      const ally = entity===player || name==='icon';
+      const debris = ['mine','iceberg','crystal'].includes(name);
       const tint = ally ? '#44eaff' : '#ff6633';
       ctx.save();
       ctx.translate(x+w/2,y+h/2);
+      if (debris)ctx.rotate(gameTime*.55);
+      if(name==='mine' && entity.fired)glow(0,0,32,'#ff2020');
+      if(entity.cloaked)ctx.globalAlpha=.33+.15*Math.cos(gameTime*5);
       if (ally && invincibleTimer>0 && Math.floor(gameTime*12)%2) ctx.globalAlpha=.45;
       ctx.save();
       if (!ally) ctx.scale(-1,1);
       const length = w*(.52+.13*Math.sin(gameTime*36+x*.05));
-      for (const offset of (ally || name==='boss' ? [-.13,.13] : [0])) {
+      for (const offset of (debris ? [] : ally || name==='boss' || name==='sovereign' ? [-.13,.13] : [0])) {
         const cy = h*offset;
         glow(-w*.5,cy,h*.38,tint+'ba');
         const trail = ctx.createLinearGradient(-w*.46-length,0,-w*.46,0);
@@ -1014,8 +1223,11 @@
         ctx.fillStyle=tint;
         ctx.fillRect(-w/2,-h/2,w,h);
       }
-      if (entity.damageFlash>0) glow(0,0,w*.65,'#fff1bcce');
-      if (ally && shieldLevel) {
+      if(entity.hp>0 && entity.hp<entity.maxHp*.4 && !debris){
+        glow(w*.33,Math.sin(gameTime*31)*5,13,'#ff8600');
+      }
+      if (entity.damageFlash>0) glow(0,0,w*.55,entity===boss?'#fff1bc72':'#fff1bcce');
+      if (entity===player && shieldLevel) {
         ctx.strokeStyle='#7cffff';
         ctx.fillStyle='#42cbff26';
         ctx.lineWidth=1.5;
@@ -1056,29 +1268,118 @@
     }
 
     const ammo = {basic:'#43ddff',spread:'#ffdc45',laser:'#c974ff',enemy:'#ff304a',missile:'#ff963b',nuke:'#58ffce'};
+    function line(x,y,x2,y2,color,width){
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+    }
+
+    function drawCombat(){
+      ctx.save();
+      if(flare){
+        const hot=flare.time<=.36;
+        ctx.fillStyle=hot?'#ff8727bc':'#ffab302e';
+        ctx.fillRect(0,flare.y-22,W,44);
+        line(0,flare.y,W,flare.y,hot?'#fff9ac':'#ffb752',hot?14:1);
+        ctx.font='bold 13px monospace';ctx.fillStyle='#fff';ctx.textAlign='center';
+        ctx.fillText('SOLAR FLARE',W/2,flare.y-6);
+      }
+      for(const e of enemies) if(e.aim>0){
+        ctx.setLineDash([8,5]);
+        line(e.x,e.y+e.h/2,0,e.targetY,'#ff7799',e.aim<.3?3:1);
+        ctx.setLineDash([]);
+        glow(e.x,e.y+e.h/2,22-e.aim*12,'#ff3253');
+      }
+      if(boss){
+        const ratio=clamp(boss.hp/boss.maxHp,0,1);
+        const width=Math.min(290,W*.43);
+        ctx.textAlign='center';ctx.font='bold 12px monospace';ctx.fillStyle='#fff';
+        ctx.fillText((boss.final?'SOVEREIGN':'DREADNOUGHT')+'   /   '+Math.ceil(ratio*100)+'%',W/2,59);
+        line((W-width)/2,67,(W+width)/2,67,'#291930',6);
+        line((W-width)/2,67,(W-width)/2+width*ratio,67,sector().color,5);
+        if(boss.wind>0){
+          glow(boss.x,boss.y+50,36-25*boss.wind,'#ff436d');
+          if(boss.pattern==='aimed')line(boss.x,boss.y+50,player.x+20,player.y+16,'#ff88ab99',1);
+        }
+      }
+      for(let i=0;i<(upgrades.wing||0);i++){
+        const y=clamp(player.y+16+(i?32:-32),35,H-10);
+        ship('icon',{x:player.x-21,y:y-6,w:19,h:12});
+      }
+      if(blast){
+        ctx.globalAlpha=1-blast.t;
+        ctx.strokeStyle='#7cfff4';ctx.lineWidth=5*(1-blast.t);
+        ctx.beginPath();ctx.arc(blast.x,blast.y,300*Math.sqrt(blast.t),0,Math.PI*2);ctx.stroke();
+        ctx.globalAlpha=1;
+      }
+      if(ripple>0){
+        ctx.strokeStyle='#adffff';ctx.globalAlpha=ripple*3;
+        ctx.lineWidth=2;ctx.beginPath();ctx.arc(player.x+24,player.y+16,55-ripple*80,0,Math.PI*2);ctx.stroke();
+        ctx.globalAlpha=1;
+      }
+      for(const a of arcs)line(a.x,a.y,a.tx,a.ty,'#83faff',a.t*24);
+      if(noticeTime>0){
+        ctx.textAlign='center';ctx.font='bold 14px monospace';ctx.fillStyle='#9affff';
+        ctx.globalAlpha=Math.min(1,noticeTime*3);
+        ctx.fillText(notice,W/2,H-30);
+      }
+      ctx.restore();
+    }
+
+    function wake(b,color){
+      if(!b.path?.length)return;
+      let x=b.x+b.w/2,y=b.y+b.h/2;
+      ctx.save();ctx.lineCap='round';
+      for(let i=b.path.length-1;i>=0;i--){
+        const p=b.path[i],fade=(i+1)/b.path.length;
+        ctx.globalAlpha=.62*fade;
+        line(x,y,p.x,p.y,color,fade*b.h*.57);
+        x=p.x;y=p.y;
+      }
+      ctx.restore();
+    }
+    function trace(b){
+      b.path??=[];
+      b.path.push({x:b.x+b.w/2,y:b.y+b.h/2});
+      if(b.path.length>(b.homing?19:10))b.path.shift();
+    }
     function drawBullet(b) {
       const color=ammo[b.type], w=b.w, h=b.h;
       ctx.save();
+      wake(b,color);
       ctx.translate(b.x+w/2,b.y+h/2);
       ctx.rotate(Math.atan2(b.vy||0,b.vx||(b.type==='enemy'?-1:1)));
       if (b.type==='laser') {
         ctx.shadowColor=color; ctx.shadowBlur=12;
         ctx.fillStyle=color;ctx.fillRect(-w/2,-4,w,8);
         ctx.fillStyle='#fff';ctx.fillRect(-w/2,-1.5,w,3);
+        for(let j=0;j<w-8;j+=8){
+          const offset=k=>Math.sin(gameTime*40+k*.28)*4;
+          line(j-w/2,offset(j),j+8-w/2,offset(j+8),'#edcaff',1);
+        }
         glow(w/2,0,15,'#ffffff');
         ctx.restore(); return;
       }
       if (b.type==='spread') {
-        glow(0,0,14,color);
+        line(-15,0,2,0,'#ffbe4877',2);
+        glow(0,0,7,color);
+        ctx.scale(.76,.76);
         ctx.fillStyle='#fff6a5';
         ctx.fill(new Path2D('M-8 -5L7 0 -8 5 -3 0Z'));
         ctx.restore(); return;
+      }
+      if(b.type==='enemy'){
+        glow(0,0,14,'#ff194e');
+        ctx.beginPath();ctx.ellipse(0,0,w*.57,h*.7,0,0,Math.PI*2);
+        ctx.fillStyle='#ff1746';ctx.fill();
+        ctx.strokeStyle='#26091d';ctx.lineWidth=1.6;ctx.stroke();
+        line(-w*.29,0,w*.29,0,'#fff8dc',3);
+        ctx.restore();return;
       }
       const trail=ctx.createLinearGradient(-w*1.6,0,w/2,0);
       trail.addColorStop(0,color+'00');
       trail.addColorStop(1,color);
       ctx.fillStyle=trail;
-      ctx.fillRect(-w*1.6,-h*.45,w*2,h*.9);
+      ctx.beginPath();ctx.moveTo(-w*1.65,0);ctx.lineTo(0,-h*.6);ctx.lineTo(0,h*.6);ctx.fill();
       glow(w*.25,0,h*1.8,color);
       if(b.type==='missile'||b.type==='nuke') {
         ctx.scale(w/20,h/10);
@@ -1120,52 +1421,26 @@
     // ---------- Spawning Functions ----------
 
     const ENEMY_TYPES = {
+      iceberg:{w:45,h:40,hp:2,spd:95,fireChance:0,score:20},
+      crystal:{w:44,h:40,hp:2,spd:120,fireChance:0,score:25},
+      mine:{w:33,h:33,hp:1,spd:75,fireChance:0,score:20},
+      sniper:{w:59,h:39,hp:3,spd:175,fireChance:0,score:40},
+      carrier:{w:75,h:54,hp:7,spd:85,fireChance:.16,score:60},
       drone:    { w: 36, h: 28, hp: 1, spd: 150, fireChance: 0.12, score: 10 },
       tank:     { w: 56, h: 44, hp: 5, spd: 80,  fireChance: 0.18, score: 30 },
       kamikaze: { w: 32, h: 24, hp: 1, spd: 240, fireChance: 0,    score: 15 },
       shooter:  { w: 48, h: 36, hp: 3, spd: 110, fireChance: 0.35, score: 20 }
     };
 
-    // Difficulty scaling functions
-    function getDifficultyMultiplier() {
-      // Exponential scaling - gets much harder after wave 5
-      return 1 + (wave - 1) * 0.15 + Math.pow(Math.max(0, wave - 5), 1.5) * 0.05;
-    }
-
-    function getEnemyHPBonus() {
-      // HP scales faster at higher waves
-      if (wave <= 3) return 0;
-      if (wave <= 6) return Math.floor((wave - 3) * 0.5);
-      if (wave <= 10) return Math.floor(1 + (wave - 6) * 0.8);
-      return Math.floor(4 + (wave - 10) * 1.2);
-    }
-
-    function getEnemySpeedBonus() {
-      return wave * 8 + Math.max(0, wave - 5) * 5;
-    }
-
-    function getEnemyFireChanceBonus() {
-      return Math.min(0.3, wave * 0.02);
-    }
-
-    function getEnemyDamageResistance() {
-      // Enemies take less damage at higher waves (makes weapons feel balanced)
-      if (wave <= 5) return 0;
-      return Math.min(0.5, (wave - 5) * 0.05); // Max 50% resistance at wave 15+
-    }
-
-    function getPowerupDropChance() {
-      // Drop chance decreases over time
-      const base = 0.18;
-      const reduction = Math.min(0.10, wave * 0.008);
-      return Math.max(0.06, base - reduction); // Min 6% drop rate
-    }
-
+    function getEnemyHPBonus() {return Math.min(5,Math.floor(wave/6));}
+    function getEnemySpeedBonus() {return Math.min(125,5*wave);}
+    function getEnemyFireChanceBonus() {return Math.min(.19,.012*wave);}
+    function getPowerupDropChance() {return .19;}
     function spawnEnemy(type, yPos) {
       const t = ENEMY_TYPES[type || 'drone'];
       const y = yPos !== undefined ? clamp(yPos, 50, H - t.h - 12) : rand(60, H - 60 - t.h);
 
-      const hpBonus = getEnemyHPBonus();
+      const hpBonus = type==='mine'||type==='kamikaze'?0:getEnemyHPBonus();
       const spdBonus = getEnemySpeedBonus();
       const fireBonus = getEnemyFireChanceBonus();
 
@@ -1179,7 +1454,7 @@
         maxHp: t.hp + hpBonus,
         spd: t.spd + spdBonus,
         originY:y, born:gameTime,
-        fireChance: Math.min(0.7, t.fireChance + fireBonus),
+        fireChance: t.fireChance ? Math.min(0.6, t.fireChance + fireBonus) : 0,
         fireCooldown: rand(0.2, 0.8),
         score: t.score + wave * 2
       });
@@ -1196,9 +1471,14 @@
       {name:'Frost Belt', art:'ice', color:'#67edff', forms:['wave','diagonal'], pool:['shooter','drone','shooter'], notes:[587,880,1175], tip:'Track the weaving fighters'},
       {name:'Solar Foundry', art:'forge', color:'#ffb854', forms:['line','diagonal'], pool:['tank','shooter','tank'], notes:[196,247,294], tip:'Dodge the tank volleys'},
       {name:'Jade Veil', art:'veil', color:'#63ffb5', forms:['pincer','v'], pool:['kamikaze','drone','kamikaze'], notes:[440,523,415], tip:'Sidestep the diving swarm'},
-      {name:'Event Horizon', art:'rift', color:'#ff6377', notes:[220,165,110], tip:'Destroy the flagship'}
+      {name:'Event Horizon', art:'rift', color:'#ff6377', notes:[220,165,110], tip:'Destroy the flagship'},
+      {name:'Crystal Expanse',art:'prism',color:'#da9eff',forms:['wave','v'],pool:['crystal','drone','shooter'],notes:[523,659,988],tip:'Crystals burst into shards'},
+      {name:'Dead Star',art:'sun',color:'#ffb331',forms:['line','diagonal'],pool:['tank','drone','shooter'],notes:[220,277,440],tip:'Escape the flare lanes'},
+      {name:'Phantom Fleet',art:'ghost',color:'#86eaff',forms:['pincer','wave'],pool:['sniper','drone','shooter'],notes:[392,466,587],tip:'Watch for cloaked fighters and targeting lines'},
+      {name:'Machine Nexus',art:'nexus',color:'#ff9960',forms:['diagonal','v'],pool:['carrier','mine','shooter'],notes:[277,415,554],tip:'Stop the carriers before launch'},
+      {name:'Singularity',art:'singularity',color:'#b9a2ff',notes:[147,220,294],tip:'Break the Sovereign’s defenses'}
     ];
-    const sector = () => sectors[(wave-1)%5];
+    const sector = () => sectors[(wave-1)%sectors.length];
     const cycle = () => Math.floor((wave-1)/5);
     const world = document.getElementById('world');
     const destination = document.getElementById('destination');
@@ -1209,14 +1489,16 @@
     function setWorld(layer, number) {
       const stage = sectors[(number-1)%sectors.length];
       layer.style.backgroundImage = 'url("assets/'+stage.art+'.jpg")';
-      layer.style.filter = 'hue-rotate('+(Math.floor((number-1)/5)*47%360)+'deg)';
+      layer.style.filter = 'hue-rotate('+(Math.floor((number-1)/10)*47%360)+'deg)';
     }
 
     function depart() {
       travelling = true;
+      flare=null;
       travelTime = 0;
       attacks.length = 0;
       setWorld(destination,wave+1);
+      if(wave===10 && $('mode').value==='campaign')destination.style.backgroundImage='url(assets/dawn.jpg)';
       playSound('warp');
     }
 
@@ -1229,13 +1511,17 @@
       world.style.transform = 'translateX('+(-10*fade*Number(!reducedMotion.matches))+'%)';
       destination.style.transform = 'translateX('+(10*(1-fade)*Number(!reducedMotion.matches))+'%)';
       if(t===1) {
-        wave++;
-        enterSector();
+        chooseUpgrade();
       }
     }
 
     function enterSector() {
       const stage=sector();
+      nextEvent=3;
+      flare=null;
+      bullets.length=nuclearMissiles.length=powerups.length=0;
+      player.x=Math.min(player.x,W*.33);
+      if(upgrades.shield){shieldLevel=Math.max(shieldLevel,upgrades.shield);shieldDuration=SHIELD_BASE_DURATION;}
       audio?.sector((wave-1)%sectors.length);
       waveTimer=0;
       spawnTimer=.45;
@@ -1256,7 +1542,7 @@
         spawnTimer=2.4;
       }
       const next=new Image();
-      next.src='assets/'+sectors[wave%5].art+'.jpg';
+      next.src='assets/'+sectors[wave%sectors.length].art+'.jpg';
     }
 
     function spawnFormation() {
@@ -1272,7 +1558,7 @@
         if(form==='wave') lane=.5+.38*Math.sin(i*1.5);
         if(form==='pincer') lane=i%2 ? 1-u*.4 : u*.4;
         if(flip) lane=1-lane;
-        const type=i===0 && cycle() ? ['tank','shooter','kamikaze'][cycle()%3] : stage.pool[i%3];
+        const type=wave===1 && waveTimer<5 ? 'drone' : i===0 && cycle()>1 ? ['tank','shooter','kamikaze'][cycle()%3] : stage.pool[i%3];
         scheduleAttack(()=>spawnEnemy(type,60+lane*(H-125)),form==='line'?0:i*gap);
       }
     }
@@ -1280,12 +1566,10 @@
     function spawnBoss() {
       attacks.length = 0;
       bossActive = true;
-      bossDefeated = false;
       playSound('boss');
 
-      // Boss HP scales exponentially
       const bossNumber = Math.floor(wave / 5); // 1st boss at wave 5, 2nd at 10, etc.
-      const bossHP = 60 + bossNumber * 40 + Math.pow(bossNumber, 2) * 15;
+      const bossHP = 145 + bossNumber * 65 + (wave%10===0 ? 110 : 0);
 
       boss = {
         x: W + 50,
@@ -1294,13 +1578,14 @@
         h: 100,
         hp: bossHP,
         maxHp: bossHP,
-        phase: 0,
+        pods:[{y:17,hp:14},{y:83,hp:14}],
+        final:wave%10===0, wind:0, phase:0, rage:0,
         phaseTimer: 0,
         fireCooldown: 0,
         moveTarget: H / 2,
         damageFlash: 0,
         level: bossNumber, // Track boss difficulty level
-        attackSpeed: 1 + bossNumber * 0.2 // Attacks faster each time
+        attackSpeed: Math.min(2,1 + bossNumber * 0.12) // Attacks faster each time
       };
 
       boss.phase = cycle()%4;
@@ -1329,7 +1614,7 @@
         y: y,
         w: 20,
         h: 20,
-        spd: 150  // Faster movement - ~12 seconds on screen instead of 32
+        spd: 150
       });
     }
 
@@ -1361,23 +1646,26 @@
 
     // ---------- Shooting Functions ----------
 
+    function impact(e,color){
+      e.damageFlash=.075;
+      for(let i=0;i<5;i++) particles.push({x:e.x,y:e.y+e.h*.5,vx:rand(-190,-55),vy:rand(-120,120),life:.15,maxLife:.15,size:rand(1,2.4),color});
+    }
+
     function getWeaponStats() {
       const level = player.weaponLevel;
-      const dmgMult = 1+(level-1)*.25;
+      const dmgMult = (1+(level-1)*.22)*(1+(upgrades.reactor||0)*.15);
 
       switch(player.weapon) {
         case 'basic':
-          return { fireRate: 0.15 - level * 0.02, damage: 1 * dmgMult, speed: 700 };
+          return { fireRate: .136-level*.012, damage: 1 * dmgMult, speed: 700 };
         case 'spread':
-          return { fireRate: 0.2 - level * 0.02, damage: 0.8 * dmgMult, speed: 600 };
+          return { fireRate: 0.2 - level * 0.02, damage: 1.38 * dmgMult, speed: 600 };
         case 'laser':
-          // Nerfed: reduced damage, slower fire rate, limited piercing
-          return { fireRate: 0.19, damage: 2.1 * dmgMult, speed: 1200, maxHits: 2 + player.weaponLevel };
+          return { fireRate: .162, damage: 2.65 * dmgMult, speed: 1200, maxHits: 2 + player.weaponLevel };
         case 'missile':
-          // Buffed: higher damage, faster fire rate, splash damage
           return {
-            fireRate: 0.3 - level * 0.05,  // Faster: 0.3/0.25/0.2 instead of 0.4/0.35/0.3
-            damage: 5 * dmgMult,            // Higher: 5 instead of 3
+            fireRate: .32-level*.035,
+            damage: 3.95*dmgMult,
             speed: 450,                     // Slightly faster
             splashRadius: 30 + level * 10,  // Area damage: 30/40/50px
             splashDamage: 1.5 * dmgMult     // 30% of main damage to nearby
@@ -1406,13 +1694,14 @@
                         player.weaponLevel === 2 ? [-.24,-.12,0,.12,.24] :
                         [-.3,-.2,-.1,0,.1,.2,.3];
           angles.forEach(angle => {
+            angle*=clamp(590/W,.45,.95);
             bullets.push({
               type: 'spread',
               x: bx, y: by - 4,
               w: 10, h: 8,
               vx: Math.cos(angle) * stats.speed,
               vy: Math.sin(angle) * stats.speed,
-              damage: stats.damage
+              damage: stats.damage, volley:angles
             });
           });
           break;
@@ -1448,8 +1737,8 @@
     function shootEnemy(e) {
       playSound('enemyShoot', e.x);
       // Bullet speed scales more aggressively
-      const bulletSpeed = 350 + wave * 12 + Math.max(0, wave - 5) * 8;
-      if (e.type==='tank' && wave%5===3) {
+      const bulletSpeed = Math.min(510,305+wave*10);
+      if (e.type==='tank' && sector().art==='forge') {
         for(const vy of [-85,85]) enemyBullets.push({type:'enemy',x:e.x,y:e.y+e.h/2-4,w:12,h:8,vx:-bulletSpeed,vy});
       }
       enemyBullets.push({
@@ -1464,13 +1753,13 @@
     function shootBoss(pattern) {
       playSound('enemyShoot', boss.x);
 
-      const bossLevel = boss.level || 1;
+      const bossLevel = Math.min(6,boss.level);
       const bulletSpeed = 300 + bossLevel * 30;
 
       switch(pattern) {
         case 'spread':
           // More bullets at higher levels
-          const spreadCount = 5 + bossLevel * 2;
+          const spreadCount = 3 + bossLevel * 2 + boss.pods.filter(p=>p.hp>0).length;
           const spreadAngle = 0.18 - bossLevel * 0.01; // Tighter spread at higher levels
           for (let i = 0; i < spreadCount; i++) {
             const angle = Math.PI + (i - Math.floor(spreadCount/2)) * spreadAngle;
@@ -1492,7 +1781,7 @@
               if (!boss) return;
               const dx = player.x - boss.x;
               const dy = player.y + player.h/2 - (boss.y + boss.h/2);
-              const dist = Math.sqrt(dx*dx + dy*dy);
+              const dist = Math.max(1,Math.sqrt(dx*dx + dy*dy));
               enemyBullets.push({
                 type: 'enemy',
                 x: boss.x,
@@ -1546,6 +1835,7 @@
     }
 
     function explodeNuclearMissile(nm, explodeX, explodeY) {
+      blast={x:explodeX,y:explodeY,t:0};
       playSound('bomb', explodeX);
       shakeAmount = 15;
 
@@ -1601,6 +1891,7 @@
       if (travelling || invincibleTimer > 0) return;
 
       if (shieldLevel > 0) {
+        ripple=.3;
         shieldLevel--;
         shieldDuration = shieldLevel > 0 ? SHIELD_BASE_DURATION : 0;
         playSound('shield');
@@ -1621,7 +1912,8 @@
     }
 
     function endGame() {
-      playSound('defeat');
+      playSound(won?'victory':'defeat');
+      document.body.classList.toggle('won',won);
       running = false;
       gameOver = true;
       clearInput();
@@ -1637,7 +1929,9 @@
         saveHighScore();
       }
 
-      createExplosion(player.x + player.w/2, player.y + player.h/2, 60);
+      if(!won && !reducedMotion.matches) {
+        canvas.animate?.([{opacity:1,filter:'brightness(3)'},{opacity:1,filter:'brightness(1)'}],{duration:380});
+      }
 
       overlay.style.display = "flex";
       startBtn.style.display = "none";
@@ -1647,13 +1941,12 @@
 
       // Show final score
       const highScoreText = isNewHighScore ? ' (New High Score!)' : '';
-      finalScoreDisplay.textContent = `Final Score: ${score} | Wave: ${wave}${highScoreText}`;
+      finalScoreDisplay.textContent = `${won?'CAMPAIGN COMPLETE':'FLIGHT ENDED'} · ${score} PTS · W${wave} · ${kills} KILLS · ${bestChain}× BEST${highScoreText}`;
       finalScoreDisplay.style.display = "block";
 
       updateHighScoreDisplay();
     }
 
-    // TODO: Update this URL when the game is hosted
     const GAME_URL = 'https://angadsingh14.github.io/starstrike';
 
     function shareOnTwitter() {
@@ -1663,6 +1956,13 @@
     }
 
     function resetGame() {
+      dock.hidden=true;
+      upgrades={};arcs=[];flare=blast=null;
+      choosing=won=travelling=false;
+      boost=droneTimer=noticeTime=ripple=kills=bestChain=0;
+      player.speed=340;maxHp=3;
+      document.body.classList.remove('won','docked','paused');
+      pauseButton.textContent='Pause';
       clearInput();
       streak = streakTime = 0;
       score = 0;
@@ -1678,7 +1978,6 @@
       waveTimer = 0;
       spawnTimer = 0;
       bossActive = false;
-      bossDefeated = false;
       boss = null;
       waveAnnouncement = '';
       waveAnnouncementTimer = 0;
@@ -1686,7 +1985,7 @@
 
       player.x = 100;
       player.y = H / 2;
-      player.weapon = 'basic';
+      player.weapon = $('gun').value;
       player.weaponLevel = 1;
       player.fireCooldown = 0;
 
@@ -1716,7 +2015,14 @@
     // ---------- Update Functions ----------
 
     function update(dt) {
+      if(choosing)return;
       gameTime += dt;
+      noticeTime-=dt;
+      ripple-=dt;
+      if(blast && (blast.t+=dt*1.7)>=1)blast=null;
+      arcs=arcs.filter(a=>(a.t-=dt)>0);
+      worldEvents(dt);
+      if(gameOver)return;
       muzzle=Math.max(0,muzzle-dt);
       for (let i = attacks.length - 1; i >= 0; i--) {
         if (attacks[i].at <= gameTime) attacks.splice(i, 1)[0].fire();
@@ -1726,7 +2032,7 @@
 
       // Update shake
       if (shakeAmount > 0) {
-        shakeAmount *= 0.9;
+        shakeAmount = reducedMotion.matches ? 0 : shakeAmount*Math.pow(.9,dt*60);
         shakeX = rand(-shakeAmount, shakeAmount);
         shakeY = rand(-shakeAmount, shakeAmount);
         if (shakeAmount < 0.5) shakeAmount = 0;
@@ -1738,7 +2044,7 @@
       if (invincibleTimer > 0) invincibleTimer -= dt;
 
       // Shield duration countdown
-      if (shieldLevel > 0) {
+      if (shieldLevel > 0 && !travelling) {
         shieldDuration -= dt;
         if (shieldDuration <= 0) {
           shieldLevel--;
@@ -1788,12 +2094,13 @@
       player.y = clamp(player.y, 50, H - player.h - 20);
 
       // Shooting - fire button (mobile) or spacebar (keyboard)
+      if(keysJustPressed.has('q')||keysJustPressed.has('Q'))switchGun();
       player.fireCooldown -= dt;
       const shouldShoot = keys.has(" ") || mobileFirePressed;
       if (shouldShoot && player.fireCooldown <= 0) {
         shootPlayer();
-        player.fireCooldown = getWeaponStats().fireRate;
-      }
+        player.fireCooldown += getWeaponStats().fireRate;
+      } else if(!shouldShoot)player.fireCooldown=Math.max(0,player.fireCooldown);
 
       // Bomb (keyboard only - mobile bomb handled by touch event)
       if (keysJustPressed.has("b") || keysJustPressed.has("B")) {
@@ -1810,6 +2117,7 @@
       // Let pickups, movement and explosions continue during the crossing.
       if (travelling) {
         travel(dt);
+        if(choosing||!running)return;
       } else if (boss) {
         // Move boss
         if (boss.x > W - 200) {
@@ -1827,25 +2135,30 @@
             boss.moveTarget = rand(80, H - boss.h - 80);
           }
 
-          // Fire based on phase - cooldowns reduced by attackSpeed
-          boss.fireCooldown -= dt * boss.attackSpeed;
-          if (boss.fireCooldown <= 0) {
-            switch(boss.phase) {
-              case 0: shootBoss('spread'); boss.fireCooldown = 1.2; break;
-              case 1: shootBoss('aimed'); boss.fireCooldown = 0.35; break;
-              case 2: shootBoss('barrage'); boss.fireCooldown = 0.6; break;
-              case 3:
-                // Spawn more minions at higher levels
-                const maxMinions = 2 + boss.level;
-                if (enemies.length < maxMinions) {
-                  const minionType = boss.level >= 2 ? (rand(0,1) < 0.5 ? 'shooter' : 'drone') : 'drone';
-                  spawnEnemy(minionType, rand(100, H - 100));
-                }
-                boss.fireCooldown = 0.8;
-                break;
+          const rage=boss.hp<boss.maxHp*.28?2:boss.hp<boss.maxHp*.62?1:0;
+          if(rage!==boss.rage){
+            boss.rage=rage;
+            boss.attackSpeed+=.16;
+            announce(rage===2?'Reactor exposed · increased damage':'Second phase · weapons online');
+            playSound('warning');
+          }
+          if(boss.wind>0){
+            boss.wind-=dt;
+            if(boss.wind<=0){
+              shootBoss(boss.pattern);
+              if(boss.final && rage>0)spawnEnemy('mine',player.y);
+              boss.fireCooldown=(boss.pattern==='aimed'?.52:.9);
+            }
+          } else if((boss.fireCooldown-=dt*boss.attackSpeed)<=0){
+            if(boss.phase===3){
+              if(enemies.length<4)spawnEnemy(boss.final?'sniper':'drone');
+              boss.fireCooldown=.95;
+            }else{
+              boss.pattern=['spread','aimed','barrage'][boss.phase];
+              boss.wind=.53;
+              playSound('warning');
             }
           }
-
           // Damage flash decay
           if (boss.damageFlash > 0) boss.damageFlash -= dt * 3;
         }
@@ -1860,9 +2173,9 @@
           spawnPowerup(boss.x + boss.w/2 + 30, boss.y + boss.h/2);
           boss = null;
           bossActive = false;
-          bossDefeated = true;
           playSound('victory');
           shakeAmount = 20;
+          hp=Math.min(maxHp,hp+1);
           depart();
         }
       } else if (!bossActive) {
@@ -1890,6 +2203,7 @@
       for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i];
 
+        if(b.homing)trace(b);
         // Homing missiles
         if (b.homing) {
           let closest = null;
@@ -1935,6 +2249,7 @@
       // Update nuclear missiles
       for (let i = nuclearMissiles.length - 1; i >= 0; i--) {
         const nm = nuclearMissiles[i];
+        trace(nm);
         nm.x += nm.vx * dt;
         nm.y += nm.vy * dt;
 
@@ -1982,7 +2297,9 @@
       for (let i = enemies.length - 1; i >= 0; i--) {
         const e = enemies[i];
 
-        if (wave%5===2) {
+        updateSpecial(e,dt);
+        e.cloaked=sector().art==='ghost' && e.type!=='sniper' && e.x>W*.4 && Math.sin(gameTime*3+e.born)>0;
+        if (sector().art==='ice' && e.type!=='iceberg') {
           e.y=clamp(e.originY+Math.sin((gameTime-e.born)*3)*Math.min(65,H*.12),50,H-e.h-12);
         } else if (e.type === 'kamikaze') {
           const dy = player.y + player.h/2 - (e.y + e.h/2);
@@ -2007,7 +2324,9 @@
       // Update powerups
       for (let i = powerups.length - 1; i >= 0; i--) {
         const p = powerups[i];
-        p.x -= p.spd * dt;
+        if(travelling || (upgrades.magnet && Math.hypot(p.x-player.x,p.y-player.y)<210)){
+          p.x=lerp(p.x,player.x,dt*6);p.y=lerp(p.y,player.y,dt*6);
+        }else p.x -= p.spd * dt;
         if (p.x < -30) powerups.splice(i, 1);
       }
 
@@ -2028,7 +2347,7 @@
       }
 
       // Collisions: player bullets -> enemies
-      const damageResist = getEnemyDamageResistance();
+
       const dropChance = getPowerupDropChance();
 
       for (let bi = bullets.length - 1; bi >= 0; bi--) {
@@ -2039,9 +2358,15 @@
           const e = enemies[ei];
           if (!b.struck?.has(e) && rectsOverlap(b, e)) {
             b.struck?.add(e);
-            // Apply damage resistance at higher waves
-            const effectiveDamage = b.damage * (1 - damageResist);
-            e.hp -= effectiveDamage;
+            e.hp -= b.damage;
+            impact(e,ammo[b.type]);
+            if(upgrades.arc){
+              const other=enemies.find(o=>o!==e && o.hp>.65*upgrades.arc && Math.hypot(o.x-e.x,o.y-e.y)<148);
+              if(other){
+                other.hp-=.65*upgrades.arc;
+                arcs.push({x:e.x,y:e.y,tx:other.x,ty:other.y,t:.12});
+              }
+            }
             hit = true;
             playSound('hit', e.x);
 
@@ -2056,7 +2381,7 @@
                 const dy = (se.y + se.h/2) - by;
                 const dist = Math.sqrt(dx*dx + dy*dy);
                 if (dist < b.splashRadius) {
-                  const splashEffective = b.splashDamage * (1 - damageResist);
+                  const splashEffective = b.splashDamage;
                   se.hp -= splashEffective;
                   if (se.hp <= 0) {
                     createExplosion(se.x + se.w/2, se.y + se.h/2, 25);
@@ -2084,8 +2409,24 @@
         // Hit boss - bosses have their own resistance
         if (!hit && boss && !b.struck?.has(boss) && rectsOverlap(b, boss)) {
           b.struck?.add(boss);
-          const bossResist = Math.min(0.4, (boss.level || 1) * 0.08);
-          boss.hp -= b.damage * (1 - bossResist);
+          // Each fan has a shared damage ceiling at point blank.
+          let damage=b.damage;
+          if(b.volley){
+            damage=Math.min(damage,Math.max(0,b.damage*2-(b.volley.dealt||0)));
+            b.volley.dealt=(b.volley.dealt||0)+damage;
+          }
+          const pod=boss.pods.find(p=>p.hp>0 && Math.abs(b.y+b.h/2-boss.y-p.y)<12);
+          if(pod){
+            pod.hp-=damage;
+            if(pod.hp<=0){
+              createExplosion(boss.x+27,boss.y+pod.y,33);
+              playSound('explode',boss.x);
+              announce('Cannon down · narrower volleys');
+              score+=75;
+            }
+          }
+          boss.hp -= damage*(boss.rage===2?1.35:1);
+          impact(boss,ammo[b.type]);
           boss.damageFlash = 0.2;
           hit = true;
           playSound('hit', boss.x);
@@ -2114,6 +2455,12 @@
         }
       }
 
+      if(boss && rectsOverlap(boss,playerRect)){
+        player.x=Math.max(20,boss.x-player.w-10);
+        takeDamage();
+        if(gameOver)return;
+      }
+
       // Collisions: enemies -> player
       for (let i = enemies.length - 1; i >= 0; i--) {
         const e = enemies[i];
@@ -2132,15 +2479,12 @@
           playSound('powerup');
 
           // Apply powerup effect
-          if (p.type === 'weapon') {
-            const idx = WEAPONS.indexOf(player.weapon);
-            player.weapon = WEAPONS[(idx + 1) % WEAPONS.length];
-            player.weaponLevel = 1;
-          } else if (p.type === 'power') {
-            player.weaponLevel = Math.min(3, player.weaponLevel + 1);
-            if (shieldLevel > 0) {
-              shieldLevel = Math.min(3, shieldLevel + 1);
-              shieldDuration = SHIELD_BASE_DURATION;
+          if (p.type === 'weapon' || p.type==='power') {
+            if(player.weaponLevel<3){
+              player.weaponLevel++;
+              announce('All weapons · Lv '+player.weaponLevel);
+            } else {
+              score+=50;announce('Full power · +50');
             }
           } else if (p.type === 'shield') {
             if (shieldLevel === 0) {
@@ -2156,6 +2500,7 @@
             hp = Math.min(maxHp, hp + 1);
           }
 
+          if(['bomb','health','shield'].includes(p.type))announce({bomb:'Bomb supply',health:'Hull repair',shield:'Shield online'}[p.type]);
           powerups.splice(i, 1);
         }
       }
@@ -2166,17 +2511,11 @@
       // Update HUD
       scorePill.textContent = `Score: ${score}`;
 
-      // Wave display with difficulty indicator
-      let difficultyLabel = '';
-      if (wave >= 15) difficultyLabel = ' [NIGHTMARE]';
-      else if (wave >= 10) difficultyLabel = ' [HARD]';
-      else if (wave >= 6) difficultyLabel = ' [MEDIUM]';
-      wavePill.textContent = `W${wave}${W >= 1100 ? ' '+sector().name : ''} · ${boss ? 'BOSS' : ((wave+1)%5 === 0 ? 'Boss ' : '') + Math.ceil(20-waveTimer)+'s'}`;
-
+      wavePill.textContent = 'W'+wave+' · '+(boss?'BOSS':Math.max(0,Math.ceil(20-waveTimer))+'s');
       if (travelling) {
-        wavePill.textContent = '→ '+sectors[wave%5].name;
+        wavePill.textContent = wave===10 && $('mode').value==='campaign'?'Homebound':'→ '+sectors[wave%sectors.length].name;
         progress.style.width = (travelTime/travelDuration*100)+'%';
-        progress.style.background = sectors[wave%5].color;
+        progress.style.background = sectors[wave%sectors.length].color;
       }
 
       // Color the wave pill based on difficulty
@@ -2189,8 +2528,8 @@
       if (shieldLevel > 0) {
         shieldText = ` +S${shieldLevel}(${Math.ceil(shieldDuration)}s)`;
       }
-      healthPill.textContent = `HP: ${hp}/${maxHp}${shieldText}`;
-      bombPill.textContent = `Bombs: ${bombs}`;
+      healthPill.textContent = '▰'.repeat(hp)+'▱'.repeat(maxHp-hp)+shieldText;
+      bombPill.textContent = '◉ × '+bombs;
       weaponPill.textContent = `${weaponNames[player.weapon]} Lv.${player.weaponLevel}`;
     }
 
@@ -2216,7 +2555,7 @@
       ctx.fillStyle = '#fff';
       starsFront.forEach(s => {
         if(boost>.001) {
-          ctx.fillStyle=sectors[wave%5].color;
+          ctx.fillStyle=sectors[wave%sectors.length].color;
           ctx.fillRect(s.x,s.y,s.spd*boost,s.r);
           ctx.fillStyle='#fff';
         }
@@ -2247,17 +2586,31 @@
       });
 
       // Boss
-      if (boss) ship('boss',boss);
+      if (boss) {
+        ship(boss.final?'sovereign':'boss',boss);
+        for(const pod of boss.pods)if(pod.hp>0){
+          const x=boss.x+27,y=boss.y+pod.y;
+          glow(x,y,19,'#ff3159');
+          ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);
+          ctx.fillStyle='#400b30';ctx.fill();
+          ctx.lineWidth=2;ctx.strokeStyle='#ffc360';ctx.stroke();
+          glow(x,y,6,'#fff9b4');
+        }
+      }
+      drawCombat();
 
       // Player
       if (!gameOver) {
-        ship('icon',player);
+        ship(player.craft||'icon',player);
         if(muzzle>0){
           ctx.save();
           ctx.translate(player.x+player.w,player.y+player.h/2);
           ctx.globalAlpha=muzzle/.075;
           ctx.globalCompositeOperation='lighter';
-          glow(0,0,25,ammo[player.weapon]);
+          if(player.weapon==='spread')ctx.scale(.6,1.5);
+          if(player.weapon==='laser')ctx.scale(1.6,.55);
+          if(player.weapon==='missile')ctx.scale(.65,.7);
+          glow(0,0,18,ammo[player.weapon]);
           ctx.fillStyle='#fff';
           ctx.fill(new Path2D('M-5 0L0 -11 3 -2 25 0 3 2 0 11Z'));
           ctx.restore();
@@ -2290,13 +2643,13 @@
       ctx.globalAlpha = 1;
 
       if (travelling) {
-        const next = sectors[wave%5];
+        const next = sectors[wave%sectors.length];
         ctx.save();
         ctx.globalAlpha = Math.sin(Math.PI*travelTime/travelDuration);
         ctx.textAlign='center';
         ctx.fillStyle=next.color;
         ctx.font='bold 14px monospace';
-        ctx.fillText('APPROACHING  /  '+next.name.toUpperCase(),W/2,H*.24,W*.85);
+        ctx.fillText(wave===10 && $('mode').value==='campaign'?'RETURNING HOME':'APPROACHING  /  '+next.name.toUpperCase(),W/2,H*.24,W*.85);
         ctx.restore();
       }
       // Wave announcement
@@ -2338,10 +2691,10 @@
     // ---------- Game Loop ----------
 
     let wasRunning = true;
-    let last = performance.now();
+    let last = performance.now(), accumulator=0;
 
     function loop(now) {
-      const dt = Math.min(0.033, (now - last) / 1000);
+      const dt = clamp((now-last)/1000,0,.1);
       last = now;
 
       // Handle pause toggle (outside of update so it works when paused)
@@ -2351,14 +2704,18 @@
         keysJustPressed.delete("P");
       }
 
-      if (running && !gameOver && !paused) {
-        update(dt);
+      if (running && !gameOver && !paused && !choosing) {
+        accumulator+=dt;
+        while(accumulator>=1/120 && running && !choosing){
+          update(1/120);
+          accumulator-=1/120;
+        }
         if (running && !travelling) audio?.tick();
       } else {
         // Clear keysJustPressed even when paused/not running
         keysJustPressed.clear();
       }
-      if (running || wasRunning) draw();
+      if ((running || wasRunning) && !choosing) draw();
       wasRunning = running;
 
       requestAnimationFrame(loop);
@@ -2367,6 +2724,12 @@
     // ---------- Event Handlers ----------
 
     function startGame() {
+      accumulator=0;
+      player.craft=$('craft').value;
+      if(player.craft==='swift')player.speed=408;
+      if(player.craft==='bulwark'){hp=maxHp=5;player.speed=290;}
+      player.weapon=$('gun').value;
+      document.activeElement?.blur();
       initAudio();
       overlay.style.display = "none";
       document.body.classList.add('playing');
