@@ -61,3 +61,6 @@ kbd {display:inline-block;padding:.35em .55em;background:#161433;border:1px soli
 body.playing #sky {display:block}
 #sky > div {position:absolute;inset:-14%;background:center/cover no-repeat}
 #destination {opacity:0}
+body.playing:not(.paused) #music {display:none}
+#tools button:disabled {opacity:.55;cursor:default}
+body.paused #music {position:absolute;right:0;top:calc(100% + 6px)}

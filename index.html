@@ -523,12 +523,14 @@
     </div>
     <div id="tools">
       <button id="pause">Pause</button>
+      <button id="music">Music on</button>
       <button id="sound">Sound on</button>
     </div>
     <div id="progress"></div>
     <div id="chain"></div>
   </div>
 
+  <script src="audio.js"></script>
   <script>
     // ============================================
     // SPACE IMPACT - Full Game
@@ -594,54 +596,21 @@
     resize();
 
     // ---------- Audio System (Web Audio API) ----------
-    let audioCtx = null;
-
+    let audio;
     function initAudio() {
-      const AudioEngine = window.AudioContext || window.webkitAudioContext;
-      if (!audioCtx && AudioEngine) {
-        try { audioCtx = new AudioEngine(); } catch {}
+      const Engine = window.AudioContext || window.webkitAudioContext;
+      if (!Engine || typeof StarAudio === 'undefined') return;
+      try {
+        if (!audio) audio = new StarAudio(new Engine());
+        audio.ctx.resume().catch(()=>{});
+        audio.mix(muted, musicOff, paused);
+      } catch (error) {
+        console.warn('Audio unavailable', error);
       }
     }
 
-    // Each voice sweeps from its starting frequency to its ending frequency.
-    // Layer short transients over longer tones for impact without audio downloads.
-    const sounds = {
-      warp: [['sine',80,520,1.45,.10],['triangle',130,780,1.5,.04,.1],['sine',520,130,1,.06,1.35]],
-      scatter: [['triangle',860,120,.13,.17],['square',320,80,.08,.035]],
-      shoot: [['triangle',1320,240,.085,.13],['sine',750,330,.06,.07]],
-      laser: [['sawtooth',450,1450,.11,.036],['sine',1140,260,.16,.10]],
-      missile: [['triangle',135,620,.27,.12],['sawtooth',80,240,.19,.05]],
-      enemyShoot: [['triangle',390,120,.14,.095],['sine',580,180,.11,.05]],
-      hit: [['square',300,75,.05,.045],['triangle',980,90,.06,.12]],
-      explode: [['sine',170,32,.36,.21],['sawtooth',125,25,.22,.085]],
-      powerup: [['sine',660,660,.15,.12],['sine',990,990,.17,.11,.06],['sine',1320,1320,.24,.09,.12]],
-      damage: [['sawtooth',255,46,.28,.085],['square',176,50,.23,.05,.05]],
-      bomb: [['sine',215,25,.88,.32],['sawtooth',160,29,.5,.11],['triangle',90,28,.65,.16,.14]],
-      boss: [['sawtooth',110,55,.65,.085],['triangle',165,82,.64,.19],['sawtooth',92,46,.8,.08,.49]]
-    };
-    let master;
-    function playSound(type) {
-      if (!audioCtx || muted) return;
-      if (!master) {
-        master=audioCtx.createGain();
-        const limiter=audioCtx.createDynamicsCompressor();
-        master.connect(limiter);
-        limiter.connect(audioCtx.destination);
-      }
-      for(const [waveform,from,to,duration,volume,delay=0] of sounds[type]){
-        const osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
-        const start=audioCtx.currentTime+delay;
-        osc.type=waveform;
-        osc.frequency.setValueAtTime(from,start);
-        osc.frequency.exponentialRampToValueAtTime(to,start+duration);
-        gain.gain.setValueAtTime(0,start);
-        gain.gain.linearRampToValueAtTime(volume,start+.005);
-        gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
-        osc.connect(gain);
-        gain.connect(master);
-        osc.start(start);
-        osc.stop(start+duration);
-      }
+    function playSound(type, x, notes) {
+      audio?.effect(type, x == null ? 0 : (x/W-.5)*1.25, notes);
     }
 
     // ---------- HUD Elements ----------
@@ -701,17 +670,31 @@
     const soundButton = document.getElementById('sound');
     const progress = document.getElementById('progress');
     const chain = document.getElementById('chain');
-    let muted = false;
-    try { muted = localStorage.getItem('starStrikeMuted') === 'true'; } catch {}
+    const musicButton = document.getElementById('music');
+    let muted = false, musicOff = false;
+    try {
+      muted = localStorage.getItem('starStrikeMuted') === 'true';
+      musicOff = localStorage.getItem('starStrikeMusicOff') === 'true';
+    } catch {}
     function showSound() {
       soundButton.textContent = muted ? 'Sound off' : 'Sound on';
+      musicButton.textContent = musicOff ? 'Music off' : 'Music on';
+      soundButton.setAttribute('aria-pressed', String(!muted));
+      musicButton.setAttribute('aria-pressed', String(!musicOff));
+      musicButton.disabled = muted;
+      audio?.mix(muted, musicOff, paused);
     }
     showSound();
     soundButton.onclick = () => {
       muted = !muted;
-      if (master) master.gain.value = muted ? 0 : 1;
+      if (!muted) initAudio();
       showSound();
       try { localStorage.setItem('starStrikeMuted', muted); } catch {}
+    };
+    musicButton.onclick = () => {
+      musicOff = !musicOff;
+      showSound();
+      try { localStorage.setItem('starStrikeMusicOff', musicOff); } catch {}
     };
 
     function clearInput() {
@@ -729,6 +712,9 @@
       if (!running) return;
       clearInput();
       paused = value;
+      document.body.classList.toggle('paused', paused);
+      if (!paused) initAudio();
+      showSound();
       pauseButton.textContent = paused ? 'Resume' : 'Pause';
       if (paused) disableMobileControls();
       else enableMobileControls();
@@ -1250,6 +1236,7 @@
 
     function enterSector() {
       const stage=sector();
+      audio?.sector((wave-1)%sectors.length);
       waveTimer=0;
       spawnTimer=.45;
       attacks.length=0;
@@ -1264,8 +1251,7 @@
       waveAnnouncementTimer=2.3;
       if (wave%5===0) spawnBoss();
       else {
-        sounds.arrival=stage.notes.map((n,i)=>['sine',n,n,.32,.075,i*.115]);
-        playSound('arrival');
+        playSound('arrival', null, stage.notes);
         spawnFormation();
         spawnTimer=2.4;
       }
@@ -1460,7 +1446,7 @@
     }
 
     function shootEnemy(e) {
-      playSound('enemyShoot');
+      playSound('enemyShoot', e.x);
       // Bullet speed scales more aggressively
       const bulletSpeed = 350 + wave * 12 + Math.max(0, wave - 5) * 8;
       if (e.type==='tank' && wave%5===3) {
@@ -1476,7 +1462,7 @@
     }
 
     function shootBoss(pattern) {
-      playSound('enemyShoot');
+      playSound('enemyShoot', boss.x);
 
       const bossLevel = boss.level || 1;
       const bulletSpeed = 300 + bossLevel * 30;
@@ -1560,7 +1546,7 @@
     }
 
     function explodeNuclearMissile(nm, explodeX, explodeY) {
-      playSound('bomb');
+      playSound('bomb', explodeX);
       shakeAmount = 15;
 
       // Clear enemy bullets in radius
@@ -1617,7 +1603,7 @@
       if (shieldLevel > 0) {
         shieldLevel--;
         shieldDuration = shieldLevel > 0 ? SHIELD_BASE_DURATION : 0;
-        playSound('hit');
+        playSound('shield');
         invincibleTimer = 0.3; // Brief invincibility after shield hit
         return;
       }
@@ -1635,6 +1621,7 @@
     }
 
     function endGame() {
+      playSound('defeat');
       running = false;
       gameOver = true;
       clearInput();
@@ -1874,7 +1861,7 @@
           boss = null;
           bossActive = false;
           bossDefeated = true;
-          playSound('explode');
+          playSound('victory');
           shakeAmount = 20;
           depart();
         }
@@ -1965,7 +1952,7 @@
               createExplosion(e.x + e.w/2, e.y + e.h/2, 35);
               awardKill(e);
               enemies.splice(ei, 1);
-              playSound('explode');
+              playSound('explode', e.x);
             }
             break;
           }
@@ -2056,7 +2043,7 @@
             const effectiveDamage = b.damage * (1 - damageResist);
             e.hp -= effectiveDamage;
             hit = true;
-            playSound('hit');
+            playSound('hit', e.x);
 
             // Missile splash damage to nearby enemies
             if (b.type === 'missile' && b.splashRadius) {
@@ -2088,7 +2075,7 @@
               awardKill(e);
               if (rand(0, 1) < dropChance) spawnPowerup(e.x + e.w/2, e.y + e.h/2);
               enemies.splice(ei, 1);
-              playSound('explode');
+              playSound('explode', e.x);
             }
             break;
           }
@@ -2101,7 +2088,7 @@
           boss.hp -= b.damage * (1 - bossResist);
           boss.damageFlash = 0.2;
           hit = true;
-          playSound('hit');
+          playSound('hit', boss.x);
         }
 
         // Handle bullet removal - laser has limited piercing now
@@ -2366,6 +2353,7 @@
 
       if (running && !gameOver && !paused) {
         update(dt);
+        if (running && !travelling) audio?.tick();
       } else {
         // Clear keysJustPressed even when paused/not running
         keysJustPressed.clear();
