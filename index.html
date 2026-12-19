@@ -461,7 +461,7 @@
     }
   </style>
   <link rel="preload" href="assets/orbit.jpg" as="image">
-  <link rel="stylesheet" href="arcade.css?v=campaign">
+  <link rel="stylesheet" href="arcade.css?v=surge">
 </head>
 <body>
   <!-- Rotate message for mobile portrait -->
@@ -528,8 +528,10 @@
       <div class="controls-mobile">Move with the joystick · Hold FIRE to shoot · Tap weapon to switch</div>
     </div>
     <section id="dock" hidden aria-label="Select an upgrade">
-      <div id="log"></div><div id="route"></div>
-      <h2 id="heading"></h2><p>Choose one upgrade for this run</p>
+      <div id="log"></div>
+      <div id="route"></div>
+      <header><div id="destinationLabel"></div><h2 id="heading"></h2></header>
+      <p>Choose your upgrade</p>
       <div id="options"></div>
     </section>
     <div id="mixer">
@@ -545,7 +547,7 @@
     <div id="chain"></div>
   </div>
 
-  <script src="audio.js?v=campaign"></script>
+  <script src="audio.js?v=surge"></script>
   <script>
     // ============================================
     // StarStrike
@@ -954,11 +956,16 @@
       $('route').replaceChildren(...sectors.map((stage,i)=>{
         const dot=document.createElement('span');
         dot.title=stage.name;
+        dot.style.backgroundImage='url(assets/'+stage.art+'.jpg)';
         dot.textContent=String(i+1).padStart(2,'0');
         dot.className=i===wave%10?'next':i<wave%10?'done':'';
         return dot;
       }));
-      $('heading').textContent='Next · '+sectors[wave%10].name;
+      const nextStage=sectors[wave%10];
+      dock.style.setProperty('--accent',nextStage.color);
+      $('destinationLabel').textContent=(wave+1)%5===0?'Boss encounter  /  World '+(wave+1):'Approaching  /  World '+(wave+1);
+      $('heading').textContent=nextStage.name;
+      playSound('dock');
       $('log').textContent='World '+wave+' cleared   /   '+score+' pts   /   '+hp+' of '+maxHp+' HP'+(unlocked?'  /  '+unlocked:'');
       const pool=modules.filter(([key,,,limit])=>(upgrades[key]||0)<limit &&
         (key!=='power'||player.weaponLevel<3));
@@ -967,7 +974,17 @@
         const [key,label,desc]=pool.length ? pool.splice(Math.floor(Math.random()*pool.length),1)[0]
           : ['bonus','Salvage','Bank '+(wave*100)+' points'];
         const btn=document.createElement('button');
-        btn.innerHTML='<small>0'+(i+1)+'</small><strong>'+label+'</strong><span>'+desc+'</span>';
+        const category={
+          reactor:['Reactor','#ffad5b'], hull:['Defense','#7abfff'], wing:['Support','#6af7ff'],
+          magnet:['Utility','#dd8bff'], shield:['Defense','#5ce7ff'], drive:['Engines','#ff9155'],
+          cache:['Supplies','#ffcc60'], power:['Weapons','#ffe177'], arc:['Weapons','#c19eff'],
+          bonus:['Salvage','#f1ce84']
+        }[key];
+        btn.style.setProperty('--tone',category[1]);
+        btn.style.animationDelay=i*.065+'s';
+        btn.innerHTML='<img alt="" src="assets/modules/'+(key==='bonus'?'cache':key)+'.jpg">'+
+          '<small>'+(i+1)+'</small><em>'+category[0]+'</em><strong>'+label+'</strong><span>'+desc+'</span>';
+        btn.onpointerenter=()=>playSound('focus');
         btn.onclick=()=>{
           if(!choosing)return;
           upgrades[key]=(upgrades[key]||0)+1;
@@ -976,6 +993,7 @@
           if(key==='hull'){maxHp++;hp=Math.min(maxHp,hp+2);}
           if(key==='drive'){player.speed+=41;bombs=Math.min(3,bombs+1);}
           if(key==='cache'){bombs=3;hp=Math.min(maxHp,hp+1);}
+          playSound('equip');
           choosing=false;
           dock.hidden=true;
           document.body.classList.remove('docked');
@@ -1433,9 +1451,13 @@
     };
 
     function getEnemyHPBonus() {return Math.min(5,Math.floor(wave/6));}
-    function getEnemySpeedBonus() {return Math.min(125,5*wave);}
-    function getEnemyFireChanceBonus() {return Math.min(.19,.012*wave);}
-    function getPowerupDropChance() {return .19;}
+    // Each encounter builds from mixed patrols to a concentrated final push.
+    function worldDuration() {return [40,45,50,55,0,48,50,52,55,0][(wave-1)%10];}
+    function pressure() {return Math.min(1,waveTimer/(worldDuration()||1));}
+    function getEnemySpeedBonus() {return Math.min(135,18+wave*7);}
+    let formationIndex=0, finalRush=false;
+    function getEnemyFireChanceBonus() {return Math.min(.21,.012+wave*.018);}
+    function getPowerupDropChance() {return wave===1 ? .15 : .125;}
     function spawnEnemy(type, yPos) {
       const t = ENEMY_TYPES[type || 'drone'];
       const y = yPos !== undefined ? clamp(yPos, 50, H - t.h - 12) : rand(60, H - 60 - t.h);
@@ -1452,7 +1474,7 @@
         h: t.h,
         hp: t.hp + hpBonus,
         maxHp: t.hp + hpBonus,
-        spd: t.spd + spdBonus,
+        spd: (t.spd + spdBonus)*(1.09+.15*pressure()),
         originY:y, born:gameTime,
         fireChance: t.fireChance ? Math.min(0.6, t.fireChance + fireBonus) : 0,
         fireCooldown: rand(0.2, 0.8),
@@ -1524,6 +1546,7 @@
       if(upgrades.shield){shieldLevel=Math.max(shieldLevel,upgrades.shield);shieldDuration=SHIELD_BASE_DURATION;}
       audio?.sector((wave-1)%sectors.length);
       waveTimer=0;
+      formationIndex=0;finalRush=false;
       spawnTimer=.45;
       attacks.length=0;
       enemyBullets.length=0;
@@ -1534,12 +1557,12 @@
       world.style.transform = destination.style.transform = '';
       destination.style.opacity = 0;
       waveAnnouncement='W'+wave+' · '+stage.name.toUpperCase();
-      waveAnnouncementTimer=2.3;
+      waveAnnouncementTimer=1.6;
       if (wave%5===0) spawnBoss();
       else {
         playSound('arrival', null, stage.notes);
         spawnFormation();
-        spawnTimer=2.4;
+        spawnTimer=1.22;
       }
       const next=new Image();
       next.src='assets/'+sectors[wave%sectors.length].art+'.jpg';
@@ -1547,10 +1570,10 @@
 
     function spawnFormation() {
       const stage=sector();
-      const form=stage.forms[Math.floor(waveTimer/3+cycle())%2];
-      const count=Math.min(7,3+Math.floor(wave/3));
-      const flip=(Math.floor(waveTimer/4)+cycle())%2;
-      const gap=wave%5===4 ? 130 : 225;
+      const form=stage.forms[formationIndex++%2];
+      const count=Math.min(7,4+Math.floor(wave/3)+(finalRush?1:0));
+      const flip=Math.floor(formationIndex/2)%2;
+      const gap=wave%5===4 ? 105 : 145;
       for(let i=0;i<count;i++){
         const u=i/(count-1);
         let lane=u;
@@ -1558,7 +1581,9 @@
         if(form==='wave') lane=.5+.38*Math.sin(i*1.5);
         if(form==='pincer') lane=i%2 ? 1-u*.4 : u*.4;
         if(flip) lane=1-lane;
-        const type=wave===1 && waveTimer<5 ? 'drone' : i===0 && cycle()>1 ? ['tank','shooter','kamikaze'][cycle()%3] : stage.pool[i%3];
+        const type=wave===1 && waveTimer<2 ? 'drone' :
+          i===0 && finalRush ? (wave===1?'shooter':'kamikaze') :
+          i%2 && stage.art==='forge' ? 'drone' : stage.pool[i%3];
         scheduleAttack(()=>spawnEnemy(type,60+lane*(H-125)),form==='line'?0:i*gap);
       }
     }
@@ -1657,7 +1682,7 @@
 
       switch(player.weapon) {
         case 'basic':
-          return { fireRate: .136-level*.012, damage: 1 * dmgMult, speed: 700 };
+          return { fireRate: .136-level*.012, damage: 1 * dmgMult, speed: 845 };
         case 'spread':
           return { fireRate: 0.2 - level * 0.02, damage: 1.38 * dmgMult, speed: 600 };
         case 'laser':
@@ -1685,7 +1710,7 @@
         case 'basic':
           playSound('shoot');
           for (const offset of (player.weaponLevel===3 ? [-10,0,10] : [-6,6])) {
-            bullets.push({type:'basic',x:bx-6,y:by+offset-2,w:18,h:4,vx:stats.speed,vy:0,damage:stats.damage*.68});
+            bullets.push({type:'basic',x:bx-6,y:by+offset-2,w:18,h:4,vx:stats.speed,vy:0,damage:stats.damage*.68,struck:new Set(),hitsRemaining:2});
           }
           break;
         case 'spread':
@@ -1737,7 +1762,12 @@
     function shootEnemy(e) {
       playSound('enemyShoot', e.x);
       // Bullet speed scales more aggressively
-      const bulletSpeed = Math.min(510,305+wave*10);
+      const bulletSpeed = Math.min(525,335+wave*13);
+      if(e.type==='shooter' && e.x>player.x+160 && wave>=2){
+        const a=Math.atan2(player.y+16-e.y-e.h/2,player.x-e.x);
+        enemyBullets.push({type:'enemy',x:e.x,y:e.y+e.h/2-4,w:12,h:8,vx:Math.cos(a)*bulletSpeed,vy:Math.sin(a)*bulletSpeed});
+        return;
+      }
       if (e.type==='tank' && sector().art==='forge') {
         for(const vy of [-85,85]) enemyBullets.push({type:'enemy',x:e.x,y:e.y+e.h/2-4,w:12,h:8,vx:-bulletSpeed,vy});
       }
@@ -2182,18 +2212,27 @@
         // Normal wave spawning
         waveTimer += dt;
 
-        if (waveTimer >= 20) {
+        if (!finalRush && waveTimer>=worldDuration()-9) {
+          finalRush=true;
+          announce('FINAL RUSH');
+          playSound('warning');
+          spawnTimer=0;
+        }
+        if (waveTimer >= worldDuration()) {
           depart();
         } else {
           spawnTimer -= dt;
           if (spawnTimer <= 0) {
             const stage=sector();
-            if (Math.floor(waveTimer*10)%3===0 || Math.random()<.26) {
+            const pace=Math.max(.69,1-.035*(wave-1)-.12*pressure()-(finalRush ? .09 : 0));
+            if (enemies.length>=Math.min(19,11+wave)) {
+              spawnTimer=.22;
+            } else if (Math.random()<(finalRush ? .67 : .38)) {
               spawnFormation();
-              spawnTimer=Math.max(1.65,3.1-cycle()*.18);
+              spawnTimer=2.05*pace;
             } else {
-              spawnEnemy(stage.pool[Math.floor(Math.random()*stage.pool.length)]);
-              spawnTimer=Math.max(.48,1.05-cycle()*.08);
+              spawnEnemy(stage.pool[Math.floor(rand(0,stage.pool.length))]);
+              spawnTimer=.73*pace;
             }
           }
         }
@@ -2311,7 +2350,9 @@
 
         e.fireCooldown -= dt;
         if (!travelling && e.fireChance > 0 && e.fireCooldown <= 0 && e.x < W - 50) {
-          if (rand(0, 1) < e.fireChance) shootEnemy(e);
+          // Leave a reaction window behind the front line of a formation.
+          const threat=wave===1 ? .42+.58*pressure() : wave===2 ? .76+.24*pressure() : 1;
+          if (e.x>player.x+100 && rand(0, 1)<e.fireChance*threat) shootEnemy(e);
           // Shorter cooldowns at higher waves
           const minCooldown = Math.max(0.2, 0.5 - wave * 0.02);
           const maxCooldown = Math.max(0.4, 1.0 - wave * 0.04);
@@ -2358,7 +2399,8 @@
           const e = enemies[ei];
           if (!b.struck?.has(e) && rectsOverlap(b, e)) {
             b.struck?.add(e);
-            e.hp -= b.damage;
+            // A single Pulse round can knock out an unarmored scout.
+            e.hp -= b.type==='basic' && e.maxHp===1 ? 1 : b.damage;
             impact(e,ammo[b.type]);
             if(upgrades.arc){
               const other=enemies.find(o=>o!==e && o.hp>.65*upgrades.arc && Math.hypot(o.x-e.x,o.y-e.y)<148);
@@ -2432,9 +2474,9 @@
           playSound('hit', boss.x);
         }
 
-        // Handle bullet removal - laser has limited piercing now
+        // Pulse and Lance can pierce successive targets.
         if (hit) {
-          if (b.type === 'laser') {
+          if (b.struck) {
             b.hitsRemaining--;
             if (b.hitsRemaining <= 0) bullets.splice(bi, 1);
           } else {
@@ -2506,12 +2548,12 @@
       }
 
       chain.textContent = streak ? `${streak}×  ${streakTime.toFixed(1)}s` : '';
-      progress.style.width = 100 * (boss ? Math.max(0, boss.hp / boss.maxHp) : waveTimer / 20) + '%';
+      progress.style.width = 100 * (boss ? Math.max(0, boss.hp / boss.maxHp) : waveTimer / (worldDuration()||1)) + '%';
       progress.style.background = sector().color;
       // Update HUD
       scorePill.textContent = `Score: ${score}`;
 
-      wavePill.textContent = 'W'+wave+' · '+(boss?'BOSS':Math.max(0,Math.ceil(20-waveTimer))+'s');
+      wavePill.textContent = 'W'+wave+' · '+(boss?'BOSS':Math.max(0,Math.ceil(worldDuration()-waveTimer))+'s');
       if (travelling) {
         wavePill.textContent = wave===10 && $('mode').value==='campaign'?'Homebound':'→ '+sectors[wave%sectors.length].name;
         progress.style.width = (travelTime/travelDuration*100)+'%';
@@ -2710,7 +2752,7 @@
           update(1/120);
           accumulator-=1/120;
         }
-        if (running && !travelling) audio?.tick();
+        if (running && !travelling) audio?.tick(boss ? .66+.17*boss.rage : pressure());
       } else {
         // Clear keysJustPressed even when paused/not running
         keysJustPressed.clear();

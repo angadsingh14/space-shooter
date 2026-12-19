@@ -2,6 +2,7 @@
 class StarAudio {
   constructor(ctx) {
     this.ctx = ctx;
+    this.ready = this.loadBank();
     this.last = new Map();
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -12;
@@ -19,6 +20,40 @@ class StarAudio {
     const data = this.noise.getChannelData(0);
     for (let i=0; i<data.length; i++) data[i] = Math.random()*2-1;
   }
+
+  async loadBank() {
+    // Keep the procedural score and effects available offline or during loading.
+    try {
+      const response=await fetch('assets/soundbank.mp3');
+      if (!response.ok) return;
+      const bank=await this.ctx.decodeAudioData(await response.arrayBuffer());
+      if(bank.duration>=33.95)this.bank=bank;
+    } catch { /* file:// and unsupported codecs use synthesis */ }
+  }
+
+  // Each bank slot has a fixed two-second offset. Fade out before its boundary.
+  sample(bus,slot,start,level,rate=1,pan=0,length=1.9) {
+    const ctx=this.ctx, src=ctx.createBufferSource();
+    src.buffer=this.bank;
+    src.playbackRate.value=rate;
+    const env=this.bus(bus,level);
+    const stop=start+Math.min(length,1.95/rate);
+    env.gain.setValueAtTime(level,stop-Math.min(.045,length*.25));
+    env.gain.linearRampToValueAtTime(0,stop);
+    if(pan && ctx.createStereoPanner){
+      const stereo=ctx.createStereoPanner();
+      stereo.pan.value=Math.max(-.8,Math.min(.8,pan));
+      src.connect(stereo);stereo.connect(env);
+    } else src.connect(env);
+    src.start(start,slot*2);
+    src.stop(stop);
+  }
+
+  static cues={
+    shoot:[0,.16,.25],scatter:[1,.21,.33],laser:[2,.128,.4],missile:[3,.25,.56],
+    enemyShoot:[4,.09,.25],hit:[5,.13,.16],explode:[6,.36,.84],bomb:[7,.55,1.9],
+    dock:[14,.22,1.8],equip:[15,.18,1.3],focus:[16,.064,.26]
+  };
 
   bus(output, volume) {
     const node = this.ctx.createGain();
@@ -107,7 +142,7 @@ class StarAudio {
   effect(name, pan=0, notes=[]) {
     if (this.silent) return;
     const now = this.ctx.currentTime;
-    const gap = {hit:.052, explode:.075, enemyShoot:.09, shoot:.05, powerup:.08}[name];
+    const gap = {focus:.1,hit:.065, explode:.075, enemyShoot:.09, shoot:.05, powerup:.08}[name];
     if (gap && now-this.last.get(name)<gap) return;
     // Let the first shot cut through, then settle back under the score.
     const elapsed = now - (this.last.get(name) ?? -Infinity);
@@ -119,6 +154,11 @@ class StarAudio {
     const pitch = .96+Math.random()*.08;
     const beam = (from,to,ratio,depth,len,vol,delay=0,side=pan) =>
       this.plasma(now+delay,from*pitch,to,ratio,depth,len,vol*accent,side);
+    if(this.bank && StarAudio.cues[name]){
+      const [slot,level,length]=StarAudio.cues[name];
+      this.sample(this.fx,slot,now,level*accent,slot>=14?1:pitch,pan,length);
+      return;
+    }
     switch(name) {
       case 'warning':
         v('sine',584,584,.11,.058);
@@ -214,7 +254,7 @@ class StarAudio {
   }
 
   // Schedule eighth notes slightly ahead of rendering. Skip missed time on resume.
-  tick() {
+  tick(intensity=0) {
     if (this.silent || this.musicOff || this.index == null) return;
     const now = this.ctx.currentTime;
     if (this.next<now) this.next=now+.01;
@@ -226,19 +266,40 @@ class StarAudio {
       const bar = Math.floor(this.step/8);
       const root = track.root*2**(track.bass[bar%4]/12);
       const note = track.melody[i+(bar%2)*8];
-      if(bar%8>=4 && i%4===0){
-        this.voice(this.music,t,'sine',root*3,root*3,beat*4,.049,.4,.1,true);
-      }
-      if (i===0 || i===4 || (this.index%5===4 && i%2===0))
-        this.voice(this.music,t,'sine',135,41,.26,.19);
-      if (i===2 || i===6) this.voice(this.music,t,'noise',2100,540,.16,.083);
-      if (i%2) this.voice(this.music,t,'noise',7100,4900,.066,.056,.2);
-      if (track.rhythm.includes(i))
-        this.voice(this.music,t,'triangle',root,root,beat*1.7,.12);
-      if (note!==null) {
-        const f=track.root*4*2**(note/12);
-        this.voice(this.music,t,'sine',f,f,beat*2.4,.084,i%3*.32-.32,.018,true);
-        this.voice(this.music,t,'triangle',f*2,f*2,beat,.023,0,.008);
+      if(this.bank){
+        const play=(slot,level,rate=1,pan=0,span=.5,offset=0)=>
+          this.sample(this.music,slot,t+offset,level,rate,pan,span);
+        const peak=intensity>.76, boss=this.index%5===4;
+        if(i===0){
+          // Use a minor third and fifth above the moving bass.
+          for(const [ratio,pan] of [[1,-.34],[1.189,.32],[1.498,.07]])
+            play(12,.065,root*ratio/55,pan,beat*8);
+        }
+        if(i===0||i===4||((boss||peak)&&i%2===0))play(8,.28);
+        if(i===2||i===6)play(9,.17,1,.08);
+        if(i%2)play(10,.072,1.03,i%4===1?-.35:.35,.2);
+        if(peak || (bar%4===3 && i>=6))play(10,.042,1.22,-.25,.13,beat*.5);
+        if(track.rhythm.includes(i))play(11,.19,root/110,0,beat*1.85);
+        if(note!==null){
+          const f=track.root*4*2**(note/12);
+          play(13,.092,f/440,i%3*.27-.27,beat*3);
+          if(intensity>.43 && i%2===0)play(13,.035,f/220,.4,beat*2,beat*.75);
+        }
+      } else {
+        if(bar%8>=4 && i%4===0){
+          this.voice(this.music,t,'sine',root*3,root*3,beat*4,.049,.4,.1,true);
+        }
+        if (i===0 || i===4 || (this.index%5===4 && i%2===0))
+          this.voice(this.music,t,'sine',135,41,.26,.19);
+        if (i===2 || i===6) this.voice(this.music,t,'noise',2100,540,.16,.083);
+        if (i%2) this.voice(this.music,t,'noise',7100,4900,.066,.056,.2);
+        if (track.rhythm.includes(i))
+          this.voice(this.music,t,'triangle',root,root,beat*1.7,.12);
+        if (note!==null) {
+          const f=track.root*4*2**(note/12);
+          this.voice(this.music,t,'sine',f,f,beat*2.4,.084,i%3*.32-.32,.018,true);
+          this.voice(this.music,t,'triangle',f*2,f*2,beat,.023,0,.008);
+        }
       }
       this.next+=beat;
       this.step++;

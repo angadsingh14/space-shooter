@@ -11,7 +11,7 @@ const canvas = new Proxy({}, {get:()=>()=>canvas});
 const elements = new Map();
 function element(){
   return {
-    style:{}, classList:{add:noop,remove:noop,toggle:noop},
+    style:{setProperty:noop}, classList:{add:noop,remove:noop,toggle:noop},
     addEventListener:noop, setAttribute:noop, getContext:()=>canvas,
     children:[], options:[{}, {}, {}],
     append(child){this.children.push(child)},
@@ -32,6 +32,24 @@ for(const [key,value] of Object.entries({mode:'campaign',gun:'basic',craft:'icon
 
 const checks = `
   assert.equal(sectors.length,StarAudio.tracks.length);
+  for (const [key] of modules) assertAsset('modules/'+key+'.jpg');
+  assertAsset('soundbank.mp3');
+  for(let n=1;n<=4;n++){
+    resetGame();
+    running=true;
+    wave=n;
+    enterSector();
+    invincibleTimer=999;
+    let arrivals=0;
+    const spawn=spawnEnemy;
+    spawnEnemy=(...args)=>{arrivals++;spawn(...args)};
+    for(let f=0;f<60*(35+5*n)-1;f++)update(1/60);
+    assert(!travelling && finalRush);
+    assert(arrivals>=worldDuration(),'Opening worlds need a steady enemy stream');
+    update(1/30);
+    assert(travelling);
+    spawnEnemy=spawn;
+  }
   for(const stage of sectors)assertAsset(stage.art+'.jpg');
   for(const key of Object.keys(fleet))assertAsset(key+'.png');
   for(const rate of [30,60,120,144]){
@@ -70,7 +88,7 @@ const checks = `
       keys.add(' ');
       player.weapon=WEAPONS[n%4];
       if(boss)boss.hp=0;
-      for(let f=0;f<2800 && !choosing && running;f++){
+      for(let f=0;f<7200 && !choosing && running;f++){
         update(1/120);
         if(f%60===0)draw();
       }
