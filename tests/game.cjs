@@ -45,13 +45,18 @@ const checks = `
     spawnEnemy=(...args)=>{arrivals++;spawn(...args)};
     for(let f=0;f<60*(35+5*n)-1;f++)update(1/60);
     assert(!travelling && finalRush);
+    assert(skies.size<=2 && skies.has(nextSky()));
+    const prepared=skies.get(nextSky());
     assert(arrivals>=worldDuration(),'Opening worlds need a steady enemy stream');
     update(1/30);
     assert(travelling);
+    assert.equal(destination.sky,prepared);
     spawnEnemy=spawn;
   }
-  for(const stage of sectors)assertAsset(stage.art+'.jpg');
-  for(const key of Object.keys(fleet))assertAsset(key+'.png');
+  for(const stage of sectors)assertAsset('fast/'+stage.art+'.webp');
+  assertAsset('fast/dawn.webp');
+  assertAsset('fast/modules.webp');
+  for(const key of Object.keys(fleet))assertAsset('fast/'+key+'.webp');
   for(const rate of [30,60,120,144]){
     restartGame();
     attacks.length=0;spawnTimer=20;

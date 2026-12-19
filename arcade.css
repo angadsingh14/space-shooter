@@ -1,4 +1,4 @@
-#wrap {background:#070b1d url(assets/orbit.jpg) center/cover no-repeat}
+#wrap {background:#070b1d url(assets/fast/orbit.webp) center/cover no-repeat}
 body.playing #wrap {background:#04081c;isolation:isolate}
 body:not(.playing) .hud,body:not(.playing) #pause {display:none}
 #overlay {flex-direction:column; gap:2vh; background:radial-gradient(ellipse at 50% 64%,#060923d9,transparent 75%)}
@@ -77,7 +77,7 @@ body.paused #music {position:absolute;right:0;top:calc(100% + 6px)}
 #mixer input {width:86px;accent-color:#6afaff;vertical-align:middle}
 body.playing:not(.paused) #mixer,.docked #pause,.won #fighter {display:none}
 body.paused #mixer {top:90px}
-.won #wrap {background-image:url(assets/dawn.jpg)}
+.won #wrap {background-image:url(assets/fast/dawn.webp)}
 #finalScore {max-width:92%;line-height:1.6}
 @media(max-height:600px),(max-width:820px){
   #mixer{top:34px;right:6px;gap:1px;font-size:10px}
@@ -106,14 +106,14 @@ body.docked .hud,body.docked #progress,body.docked #chain{visibility:hidden}
 }
 
 /* Outfit the fighter against the destination's sky. */
-.docked canvas{visibility:hidden}
+.docked #game{visibility:hidden}
 body.docked #sky{opacity:.95}
 #dock {position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,2vh,22px);text-align:center;overflow:auto;background:linear-gradient(100deg,#040915ce,#04071755 68%,#05071977),linear-gradient(transparent 25%,#040817eb);font:600 13px monospace}
 #dock[hidden]{display:none}
 #log {font-size:clamp(10px,1.55vh,16px);letter-spacing:.1em;text-transform:uppercase;color:#c2fff3}
 #route {display:flex;gap:clamp(8px,2vw,32px);align-items:center;position:relative;padding:4px 0}
 #route::before{content:'';height:1px;background:#b7d9ff70;width:100%;position:absolute}
-#route span {position:relative;display:grid;place-items:center;width:clamp(22px,4.3vh,44px);aspect-ratio:1;border:1px solid #879eb880;border-radius:50%;background:center/cover;box-shadow:inset -6px -6px 12px #030819,0 0 0 4px #050918aa;text-shadow:0 1px 4px black;color:white;filter:grayscale(.7) brightness(.75)}
+#route span {position:relative;display:grid;place-items:center;width:clamp(22px,4.3vh,44px);aspect-ratio:1;border:1px solid #879eb880;border-radius:50%;background:radial-gradient(circle at 28% 22%,var(--planet),#23324b 46%,#070d22 79%);box-shadow:inset -6px -6px 12px #030819,0 0 0 4px #050918aa;text-shadow:0 1px 4px black;color:white;filter:grayscale(.7) brightness(.75)}
 #route .done{border-color:#61efcd;color:#9dffdb;filter:none}
 #route .next{filter:none;transform:scale(1.22);border:2px solid var(--accent);box-shadow:0 0 18px var(--accent),inset 0 0 12px #000}
 #dock header {text-shadow:0 3px 14px #050718}
@@ -123,23 +123,25 @@ body.docked #sky{opacity:.95}
 #dock p::before,#dock p::after{content:'';width:7vw;height:1px;background:#bfdfff77}
 #options {display:grid;grid-template-columns:repeat(3,1fr);gap:min(2vw,26px);width:min(91vw,122vh,1140px);perspective:1100px}
 #options button {display:flex;flex-direction:column;align-items:flex-start;position:relative;overflow:hidden;text-align:left;background:linear-gradient(155deg,#172442,#080e20 86%);border:1px solid color-mix(in srgb,var(--tone) 65%,#34415c);border-radius:14px;padding:0 0 min(2.8vh,24px);text-transform:none;letter-spacing:0;box-shadow:0 15px 38px #0008,inset 0 -2px 0 var(--tone);transition:.24s;animation:arrive .42s backwards}
-#options img {width:100%;height:min(22vh,17vw,220px);object-fit:cover;mask-image:linear-gradient(black 72%,transparent);transition:.4s}
+#options :is(canvas,[data-art]) {width:100%;height:min(22vh,17vw,220px);object-fit:cover;mask-image:linear-gradient(black 72%,transparent);transition:.4s}
 #options small {position:absolute;left:6%;top:6%;padding:.3em .55em;border:1px solid var(--tone);background:#03081bd9;color:white;border-radius:5px;font:700 14px monospace}
 #options strong,#options span,#options em {margin:0 7%}
 #options em {color:var(--tone);font:700 clamp(10px,1.45vh,14px) monospace;letter-spacing:.13em;text-transform:uppercase}
 #options strong{font:800 clamp(16px,3.3vh,32px)/1.15 Arial;margin-top:.24em}
 #options span{font:450 clamp(12px,1.9vh,18px)/1.35 system-ui;color:#d2def1;margin-top:.55em}
 #options button:is(:hover,:focus-visible){transform:translateY(-6px) rotateX(3deg);border-color:var(--tone);box-shadow:0 0 27px color-mix(in srgb,var(--tone) 35%,transparent),inset 0 -3px var(--tone)}
-#options button:is(:hover,:focus-visible) img{transform:scale(1.06)}
+#options button:is(:hover,:focus-visible) :is(canvas,[data-art]){transform:scale(1.06)}
 @keyframes arrive {from{opacity:0;transform:translateY(16px) rotateX(-10deg)}}
 @media(max-height:540px){
  #dock{gap:1.6vh}
  #options{width:min(94vw,165vh)}
  #options button{border-radius:8px}
- #options img{height:22vh}
+ #options :is(canvas,[data-art]){height:22vh}
  #options small{font-size:10px}
  #route span{font-size:10px}
  #options span{font-size:11px;margin-top:4px}
  #log{letter-spacing:0}
 }
-@media(prefers-reduced-motion:reduce){#options button,#options img{animation:none;transition:none}}
+@media(prefers-reduced-motion:reduce){#options button,#options :is(canvas,[data-art]){animation:none;transition:none}}
+
+#options [data-art]{display:grid;place-items:center;color:var(--tone);font-size:6vh;background:radial-gradient(ellipse,#365075,transparent)}

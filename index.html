@@ -460,8 +460,8 @@
       }
     }
   </style>
-  <link rel="preload" href="assets/orbit.jpg" as="image">
-  <link rel="stylesheet" href="arcade.css?v=surge">
+  <link rel="preload" href="assets/fast/orbit.webp" as="image">
+  <link rel="stylesheet" href="arcade.css?v=fast1">
 </head>
 <body>
   <!-- Rotate message for mobile portrait -->
@@ -503,7 +503,7 @@
     </div>
 
     <div class="centerOverlay" id="overlay">
-      <img fetchpriority="high" id="fighter" src="assets/icon.png" alt="">
+      <img fetchpriority="high" id="fighter" src="assets/fast/icon.webp" alt="">
       <h1><span>STAR</span><span>STRIKE</span></h1>
       <div id="highScoreDisplay"></div>
       <div id="finalScore" style="display:none"></div>
@@ -918,7 +918,7 @@
         $('craft').options[2].disabled=false;
         $('craft').options[2].textContent='Bulwark · +2 HP';
       }
-      $('fighter').src='assets/'+$('craft').value+'.png';
+      $('fighter').src='assets/fast/'+$('craft').value+'.webp';
     }
     $('craft').onchange=refreshHangar;
     refreshHangar();
@@ -936,6 +936,31 @@
       ['power','Amplifier','Raise all weapons by one level',2],
       ['arc','Arc relay','Chain damage to a nearby enemy',2]
     ];
+    // The entire upgrade deck is one request, independent of the random draw.
+    // Slice it once while the player is flying, then reuse the painted tiles.
+    const cardArt = new Map();
+    const sheet = new Image();
+    sheet.fetchPriority='low';
+    function paintCard(key,source,x,y,w,h){
+      const tile=document.createElement('canvas');
+      tile.width=w;tile.height=h;
+      tile.setAttribute('aria-hidden','true');
+      tile.getContext('2d').drawImage(source,x,y,w,h,0,0,w,h);
+      cardArt.set(key,tile);
+      dock.querySelector('[data-art="'+key+'"]')?.replaceWith(tile);
+    }
+    sheet.onload=()=>{
+      const w=sheet.naturalWidth/3,h=sheet.naturalHeight/3;
+      modules.forEach(([key],i)=>paintCard(key,sheet,(i%3)*w,Math.floor(i/3)*h,w,h));
+    };
+    sheet.onerror=()=>{
+      for(const [key] of modules){
+        const image=new Image();
+        image.onload=()=>paintCard(key,image,0,0,image.naturalWidth,image.naturalHeight);
+        image.src='assets/modules/'+key+'.jpg';
+      }
+    };
+    sheet.src='assets/fast/modules.webp';
     let arcs=[];
     function announce(text) { notice=text; noticeTime=1.5; }
     function chooseUpgrade(){
@@ -956,7 +981,7 @@
       $('route').replaceChildren(...sectors.map((stage,i)=>{
         const dot=document.createElement('span');
         dot.title=stage.name;
-        dot.style.backgroundImage='url(assets/'+stage.art+'.jpg)';
+        dot.style.setProperty('--planet',stage.color);
         dot.textContent=String(i+1).padStart(2,'0');
         dot.className=i===wave%10?'next':i<wave%10?'done':'';
         return dot;
@@ -982,8 +1007,11 @@
         }[key];
         btn.style.setProperty('--tone',category[1]);
         btn.style.animationDelay=i*.065+'s';
-        btn.innerHTML='<img alt="" src="assets/modules/'+(key==='bonus'?'cache':key)+'.jpg">'+
+        const artKey=key==='bonus'?'cache':key;
+        btn.innerHTML='<div data-art="'+artKey+'" aria-hidden="true">✦</div>'+
           '<small>'+(i+1)+'</small><em>'+category[0]+'</em><strong>'+label+'</strong><span>'+desc+'</span>';
+        const tile=cardArt.get(artKey);
+        if(tile)btn.firstElementChild.replaceWith(tile);
         btn.onpointerenter=()=>playSound('focus');
         btn.onclick=()=>{
           if(!choosing)return;
@@ -1192,7 +1220,8 @@
     };
     for (const [name, bounds] of Object.entries(fleet)) {
       const image = new Image();
-      image.src = 'assets/' + name + '.png';
+      image.fetchPriority=['icon','drone','shooter'].includes(name)?'high':'low';
+      image.src = 'assets/fast/' + name + '.webp';
       fleet[name] = {image, bounds};
     }
 
@@ -1508,9 +1537,38 @@
     const travelDuration = 2.6;
     let travelling = false, travelTime = 0, boost = 0;
 
+    // Keep decoded images for the current and upcoming sectors only.
+    const skies=new Map();
+    function warmSky(art){
+      if(skies.has(art))return skies.get(art);
+      const image=new Image();
+      image.onerror=()=>{
+        image.onerror=null;
+        image.src='assets/'+art+'.jpg';
+      };
+      image.src='assets/fast/'+art+'.webp';
+      image.decode?.().catch(()=>{});
+      skies.set(art,image);
+      return image;
+    }
+
+    function nextSky(){
+      return wave===10 && $('mode').value==='campaign'?'dawn':sectors[wave%sectors.length].art;
+    }
+
     function setWorld(layer, number) {
-      const stage = sectors[(number-1)%sectors.length];
-      layer.style.backgroundImage = 'url("assets/'+stage.art+'.jpg")';
+      const stage=sectors[(number-1)%sectors.length];
+      const art=layer===destination?nextSky():stage.art;
+      const image=warmSky(art);
+      const paint=()=>{
+        if(layer.sky===image)layer.style.backgroundImage='url("'+image.src+'")';
+      };
+      layer.sky=image;
+      if(image.complete && image.naturalWidth)paint();
+      else {
+        layer.style.backgroundImage='radial-gradient(ellipse at 80% 40%,'+stage.color+'55,#060921)';
+        image.addEventListener?.('load',paint,{once:true});
+      }
       layer.style.filter = 'hue-rotate('+(Math.floor((number-1)/10)*47%360)+'deg)';
     }
 
@@ -1520,7 +1578,7 @@
       travelTime = 0;
       attacks.length = 0;
       setWorld(destination,wave+1);
-      if(wave===10 && $('mode').value==='campaign')destination.style.backgroundImage='url(assets/dawn.jpg)';
+
       playSound('warp');
     }
 
@@ -1564,8 +1622,11 @@
         spawnFormation();
         spawnTimer=1.22;
       }
-      const next=new Image();
-      next.src='assets/'+sectors[wave%sectors.length].art+'.jpg';
+      const upcoming=nextSky();
+      warmSky(upcoming);
+      for(const art of skies.keys()){
+        if(art!==stage.art && art!==upcoming)skies.delete(art);
+      }
     }
 
     function spawnFormation() {
@@ -2809,6 +2870,7 @@
     }, { passive: false });
 
     // Initialize
+    warmSky(sectors[0].art);
     loadHighScore();
     initStars();
     resetGame();
