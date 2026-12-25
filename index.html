@@ -461,7 +461,7 @@
     }
   </style>
   <link rel="preload" href="assets/fast/orbit.webp" as="image">
-  <link rel="stylesheet" href="arcade.css?v=fast1">
+  <link rel="stylesheet" href="arcade.css?v=flight2">
 </head>
 <body>
   <!-- Rotate message for mobile portrait -->
@@ -503,15 +503,22 @@
     </div>
 
     <div class="centerOverlay" id="overlay">
-      <img fetchpriority="high" id="fighter" src="assets/fast/icon.webp" alt="">
+      <div id="hangar">
+        <button id="prevShip" aria-label="Previous ship">‹</button>
+        <div class="scanner"><img fetchpriority="high" id="fighter" src="assets/fast/icon.webp" alt=""></div>
+        <button id="nextShip" aria-label="Next ship">›</button>
+        <div id="spec" aria-live="polite"></div>
+      </div>
       <h1><span>STAR</span><span>STRIKE</span></h1>
       <div id="highScoreDisplay"></div>
       <div id="finalScore" style="display:none"></div>
       <div id="loadout">
         <select id="mode" aria-label="Game mode"><option value="campaign">Campaign · 10 worlds</option><option value="endless">Endless</option></select>
-        <select id="craft" aria-label="Ship"><option value="icon">Falcon</option><option value="swift" disabled>Swift · clear W2</option><option value="bulwark" disabled>Bulwark · clear W5</option></select>
+        <select hidden id="craft" aria-label="Ship"><option value="icon">Falcon</option><option value="swift" disabled>Swift · clear W2</option><option value="bulwark" disabled>Bulwark · clear W5</option></select>
         <select id="gun" aria-label="Starting weapon"><option value="basic">Pulse</option><option value="spread">Scatter</option><option value="laser">Lance</option><option value="missile">Seeker</option></select>
       </div>
+      <button id="contract" aria-expanded="false"></button>
+      <div id="records" hidden></div>
       <p id="brief">Survive ten worlds. Upgrade your ship after each crossing.</p>
       <div class="btnRow">
         <button id="startBtn">▶ Start game</button>
@@ -547,7 +554,7 @@
     <div id="chain"></div>
   </div>
 
-  <script src="audio.js?v=surge"></script>
+  <script src="audio.js?v=flight2"></script>
   <script>
     // ============================================
     // StarStrike
@@ -909,6 +916,20 @@
     const $ = id => document.getElementById(id);
     let cleared=0;
     try {cleared=Number(localStorage.getItem('starStrikeCleared'))||0;}catch{}
+    const hangarShips=['icon','swift','bulwark'];
+    let previewShip=0;
+    function browseShip(delta){
+      previewShip=(previewShip+delta+3)%3;
+      const locked=cleared<[0,2,5][previewShip];
+      const craft=hangarShips[previewShip];
+      if(!locked)$('craft').value=craft;
+      $('fighter').src='assets/fast/'+craft+'.webp';
+      $('spec').textContent=['Falcon  /  3 HP  ·  340 thrust','Swift  /  3 HP  ·  408 thrust','Bulwark  /  5 HP  ·  290 thrust'][previewShip]+
+        (locked?'  ·  Clear W'+[0,2,5][previewShip]:'');
+      startBtn.disabled=restartBtn.disabled=locked;
+    }
+    $('prevShip').onclick=()=>browseShip(-1);
+    $('nextShip').onclick=()=>browseShip(1);
     function refreshHangar(){
       if(cleared>=2){
         $('craft').options[1].disabled=false;
@@ -918,13 +939,35 @@
         $('craft').options[2].disabled=false;
         $('craft').options[2].textContent='Bulwark · +2 HP';
       }
-      $('fighter').src='assets/fast/'+$('craft').value+'.webp';
+      previewShip=hangarShips.indexOf($('craft').value);
+      browseShip(0);
     }
     $('craft').onchange=refreshHangar;
     refreshHangar();
     const dock = $('dock');
     let choosing=false, won=false, kills=0, bestChain=0, upgrades={}, droneTimer=0;
     let nextEvent=0, flare=null, ripple=0, blast=null, notice='', noticeTime=0;
+    let historyLog={};
+    try{historyLog=JSON.parse(localStorage.getItem('starFlights'))||{};}catch{}
+    const utcDay=()=>new Date().toISOString().slice(0,10);
+    let flightDay=utcDay();
+    function dailyGoal(){return 40+(Math.floor(Date.parse(flightDay)/86400000)%5)*10;}
+    function showLog(){
+      $('contract').textContent='◆ Daily  /  '+(historyLog.day===flightDay?'Complete':dailyGoal()+' kills in one flight')+
+        ($('records').hidden?'  ＋':'  −');
+      $('records').textContent='Pilot log  ·  '+(historyLog.total||0)+' kills  ·  '+(historyLog.days||0)+' dailies  ·  '+
+        [[historyLog.chain,'Ace ×5'],[cleared>=5,'Flagship hunter'],[historyLog.win,'Galaxy savior']].map(([done,title])=>(done?'◆ ':'◇ ')+title).join('   ');
+    }
+    $('contract').onclick=()=>{
+      $('records').hidden=!$('records').hidden;
+      $('contract').setAttribute('aria-expanded',String(!$('records').hidden));
+      showLog();
+    };
+    function recordFlight(){
+      try{localStorage.setItem('starFlights',JSON.stringify(historyLog));}catch{}
+      showLog();
+    }
+    showLog();
     const modules = [
       ['reactor','Overcharge','+15% weapon damage',5],
       ['hull','Hull plating','+1 maximum hull and repair 2 HP',3],
@@ -1145,6 +1188,13 @@
       }
       kills++;bestChain=Math.max(bestChain,streak);
       score += enemy.score * streak;
+      if(kills===dailyGoal() && historyLog.day!==flightDay){
+        historyLog.day=flightDay;
+        historyLog.days=(historyLog.days||0)+1;
+        announce('Daily complete · '+kills+' kills');
+        playSound('powerup');
+        recordFlight();
+      }
     }
     let wave = 1;
     let hp = 3;
@@ -1345,6 +1395,16 @@
         line((W-width)/2,67,(W-width)/2+width*ratio,67,sector().color,5);
         if(boss.wind>0){
           glow(boss.x,boss.y+50,36-25*boss.wind,'#ff436d');
+          if(boss.pattern==='broadside'){
+            for(const y of boss.lanes){
+              line(0,y,boss.x,y,'#ff335330',24);
+              line(0,y,boss.x,y,'#ff907b',1.5);
+            }
+          }
+          if(boss.pattern==='vortex'){
+            ctx.strokeStyle='#dfacff';ctx.lineWidth=2;
+            ctx.beginPath();ctx.arc(boss.x,boss.y+boss.h/2,12+boss.wind*52,0,Math.PI*2);ctx.stroke();
+          }
           if(boss.pattern==='aimed')line(boss.x,boss.y+50,player.x+20,player.y+16,'#ff88ab99',1);
         }
       }
@@ -1573,6 +1633,7 @@
     }
 
     function depart() {
+      audio?.stopScore();
       travelling = true;
       flare=null;
       travelTime = 0;
@@ -1674,7 +1735,7 @@
         attackSpeed: Math.min(2,1 + bossNumber * 0.12) // Attacks faster each time
       };
 
-      boss.phase = cycle()%4;
+      boss.phase = 0;
       waveAnnouncementTimer = 2;
     }
 
@@ -1848,6 +1909,23 @@
       const bulletSpeed = 300 + bossLevel * 30;
 
       switch(pattern) {
+        case 'broadside':
+          for(const y of boss.lanes){
+            for(let i=0;i<3;i++)enemyBullets.push({type:'enemy',x:boss.x+18*i,y:y-6,w:18,h:12,vx:-bulletSpeed*1.25,vy:0});
+          }
+          break;
+        case 'vortex': {
+          const flagship=boss;
+          for(let j=0;j<4;j++)scheduleAttack(()=>{
+            if(boss!==flagship)return;
+            for(let i=-3;i<=3;i++){
+              const a=Math.PI+i*.42+(j-1.5)*.095;
+              enemyBullets.push({type:'enemy',x:boss.x,y:boss.y+boss.h/2,w:12,h:8,
+                vx:Math.cos(a)*245,vy:Math.sin(a)*245});
+            }
+          },j*165);
+          break;
+        }
         case 'spread':
           // More bullets at higher levels
           const spreadCount = 3 + bossLevel * 2 + boss.pods.filter(p=>p.hp>0).length;
@@ -2003,6 +2081,11 @@
     }
 
     function endGame() {
+      audio?.stopScore();
+      historyLog.total=(historyLog.total||0)+kills;
+      historyLog.chain ||= bestChain>=5;
+      historyLog.win ||= won;
+      recordFlight();
       playSound(won?'victory':'defeat');
       document.body.classList.toggle('won',won);
       running = false;
@@ -2245,8 +2328,13 @@
               if(enemies.length<4)spawnEnemy(boss.final?'sniper':'drone');
               boss.fireCooldown=.95;
             }else{
-              boss.pattern=['spread','aimed','barrage'][boss.phase];
-              boss.wind=.53;
+              boss.pattern=[boss.final?'vortex':'broadside','aimed','barrage'][boss.phase];
+              if(boss.phase===0){
+                const center=player.y+player.h/2, spacing=Math.max(100,H*.23);
+                boss.lanes=[center-spacing,center,center+spacing].filter(y=>y>0 && y<H);
+                announce(boss.final?'Vortex · slip between volleys':'Broadside · leave the red lanes');
+              }
+              boss.wind=boss.phase===0?.94:.53;
               playSound('warning');
             }
           }
@@ -2262,12 +2350,19 @@
           score += 100 + wave * 20;
           spawnPowerup(boss.x + boss.w/2, boss.y + boss.h/2);
           spawnPowerup(boss.x + boss.w/2 + 30, boss.y + boss.h/2);
+          const wreck={x:boss.x+boss.w/2,y:boss.y+boss.h/2};
           boss = null;
           bossActive = false;
           playSound('victory');
           shakeAmount = 20;
           hp=Math.min(maxHp,hp+1);
           depart();
+          enemyBullets.length=0;
+          playSound('collapse');
+          for(let i=1;i<=6;i++)scheduleAttack(()=>{
+            createExplosion(wreck.x-i*14+rand(-32,32),wreck.y+rand(-38,38),i===6?102:36);
+            if(i===6)blast={...wreck,t:0};
+          },i*105);
         }
       } else if (!bossActive) {
         // Normal wave spawning
@@ -2827,6 +2922,8 @@
     // ---------- Event Handlers ----------
 
     function startGame() {
+      if(startBtn.disabled)return;
+      flightDay=utcDay();
       accumulator=0;
       player.craft=$('craft').value;
       if(player.craft==='swift')player.speed=408;
@@ -2844,6 +2941,7 @@
     }
 
     function restartGame() {
+      if(restartBtn.disabled)return;
       resetGame();
       startGame();
     }

@@ -75,7 +75,7 @@ body.paused #music {position:absolute;right:0;top:calc(100% + 6px)}
 #healthPill {letter-spacing:1px}
 #mixer {position:absolute;right:14px;top:54px;z-index:11;flex-direction:column;align-items:end;font:12px monospace;color:#c5d3ee}
 #mixer input {width:86px;accent-color:#6afaff;vertical-align:middle}
-body.playing:not(.paused) #mixer,.docked #pause,.won #fighter {display:none}
+body.playing:not(.paused) #mixer,.docked #pause {display:none}
 body.paused #mixer {top:90px}
 .won #wrap {background-image:url(assets/fast/dawn.webp)}
 #finalScore {max-width:92%;line-height:1.6}
@@ -145,3 +145,29 @@ body.docked #sky{opacity:.95}
 @media(prefers-reduced-motion:reduce){#options button,#options :is(canvas,[data-art]){animation:none;transition:none}}
 
 #options [data-art]{display:grid;place-items:center;color:var(--tone);font-size:6vh;background:radial-gradient(ellipse,#365075,transparent)}
+
+/* Ship inspection and pilot log */
+#hangar{display:grid;grid-template-columns:44px min(38vw,34vh) 44px;align-items:center;justify-items:center;position:relative}
+.scanner{position:relative;display:grid;place-items:center;width:100%;height:22vh;background:radial-gradient(ellipse,#3989fc50,transparent 70%)}
+.scanner:before,.scanner:after{content:"";position:absolute;inset:5% 0;border-radius:50%;border:1px solid #7eefff55;border-left:3px solid #86ffff;transform:rotate(-16deg)}
+.scanner:after{inset:12% 4%;border:1px dashed #99daff80;transform:rotate(12deg)}
+#hangar #fighter{position:absolute;width:92%;margin:0;z-index:1}
+#hangar button,#contract{font:bold 26px monospace;background:#081632bb;color:#94faff;border:1px solid #78eeff66;border-radius:50%;width:42px;height:42px;padding:0;cursor:pointer}
+#spec,#records,#contract{font:700 clamp(10px,1.6vh,14px)/1.4 monospace;letter-spacing:.08em;text-transform:uppercase;color:#bdf9ff}
+#spec{grid-column:1/-1;white-space:nowrap;margin-top:1vh;text-shadow:0 2px 4px black}
+#contract{width:auto;height:auto;padding:5px 14px;border-radius:4px;color:#ffdf90;border-color:#ffbf624d}
+#records{max-width:90%;text-align:center}
+#hangar button:hover,#contract:hover{border-color:white;color:white}
+#overlay button:disabled{opacity:.48;cursor:not-allowed}
+#overlay{justify-content:safe center;gap:1.1vh}
+#overlay h1{font-size:min(13vw,12vh)}
+@media(max-height:560px){
+ #overlay{gap:1vh}
+ #hangar{grid-template-columns:44px 29vh 44px}
+ .scanner{height:16vh}
+ #overlay h1{font-size:9vh}
+ #overlay #brief{display:none}
+ #hangar button{width:34px;height:34px}
+ #spec,#contract,#records{font-size:10px;letter-spacing:0}
+ #contract{padding:2px 8px}
+}

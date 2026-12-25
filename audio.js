@@ -3,6 +3,7 @@ class StarAudio {
   constructor(ctx) {
     this.ctx = ctx;
     this.ready = this.loadBank();
+    this.decode('arsenal').then(buffer=>{this.arsenal=buffer;});
     this.last = new Map();
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -12;
@@ -21,6 +22,13 @@ class StarAudio {
     for (let i=0; i<data.length; i++) data[i] = Math.random()*2-1;
   }
 
+  async decode(name) {
+    try {
+      const response=await fetch('assets/'+name+'.mp3');
+      if(response.ok)return await this.ctx.decodeAudioData(await response.arrayBuffer());
+    } catch { /* Keep the procedural fallback on slow or offline connections. */ }
+  }
+
   async loadBank() {
     // Keep the procedural score and effects available offline or during loading.
     try {
@@ -32,12 +40,12 @@ class StarAudio {
   }
 
   // Each bank slot has a fixed two-second offset. Fade out before its boundary.
-  sample(bus,slot,start,level,rate=1,pan=0,length=1.9) {
+  sample(bus,slot,start,level,rate=1,pan=0,length=1.9,buffer=this.bank) {
     const ctx=this.ctx, src=ctx.createBufferSource();
-    src.buffer=this.bank;
+    src.buffer=buffer;
     src.playbackRate.value=rate;
     const env=this.bus(bus,level);
-    const stop=start+Math.min(length,1.95/rate);
+    const stop=start+Math.min(length,(buffer===this.bank?1.95:length)/rate);
     env.gain.setValueAtTime(level,stop-Math.min(.045,length*.25));
     env.gain.linearRampToValueAtTime(0,stop);
     if(pan && ctx.createStereoPanner){
@@ -154,6 +162,13 @@ class StarAudio {
     const pitch = .96+Math.random()*.08;
     const beam = (from,to,ratio,depth,len,vol,delay=0,side=pan) =>
       this.plasma(now+delay,from*pitch,to,ratio,depth,len,vol*accent,side);
+    const cue=StarAudio.arsenal[name];
+    if(this.arsenal && cue){
+      const [slot,level,length]=cue;
+      this.sample(this.fx,slot,now,level*accent,pitch,pan,length,this.arsenal);
+      if(firing)v('sine',155*pitch,55,.096,.063);
+      return;
+    }
     if(this.bank && StarAudio.cues[name]){
       const [slot,level,length]=StarAudio.cues[name];
       this.sample(this.fx,slot,now,level*accent,slot>=14?1:pitch,pan,length);
@@ -247,7 +262,31 @@ class StarAudio {
     }
   }
 
+  stopScore() {
+    this.request=null;
+    if(!this.track)return;
+    const {source,bus}=this.track, now=this.ctx.currentTime;
+    bus.gain.setTargetAtTime(0,now,.14);
+    source.stop(now+.8);
+    this.track=null;
+  }
+
+  async startScore() {
+    const request=this.request={};
+    const name=['score','veil','forge','veil','boss','score','forge','veil','forge','boss'][this.index];
+    const buffer=await this.decode(name);
+    if(!buffer || this.request!==request)return;
+    const source=this.ctx.createBufferSource(), bus=this.bus(this.music,0);
+    source.buffer=buffer;
+    source.loop=true;
+    source.connect(bus);
+    source.start();
+    this.track={source,bus};
+    bus.gain.setTargetAtTime(.54,this.ctx.currentTime,.25);
+  }
+
   sector(index) {
+    this.stopScore();
     this.index = index;
     this.step = 0;
     this.next = this.ctx.currentTime+.12;
@@ -256,6 +295,8 @@ class StarAudio {
   // Schedule eighth notes slightly ahead of rendering. Skip missed time on resume.
   tick(intensity=0) {
     if (this.silent || this.musicOff || this.index == null) return;
+    if(!this.request)this.startScore();
+    if(this.track)return;
     const now = this.ctx.currentTime;
     if (this.next<now) this.next=now+.01;
     const track = StarAudio.tracks[this.index];
@@ -319,3 +360,8 @@ class StarAudio {
     {bpm:156,root:73.42,bass:[0,-1,3,-5],rhythm:[0,1,2,3,4,6],melody:[12,0,7,0,13,1,8,1,15,3,10,3,7,6,1,0]}
   ];
 }
+
+StarAudio.arsenal={
+  shoot:[0,.27,.29],scatter:[1,.39,.54],laser:[2,.34,.46],missile:[3,.45,.82],
+  collapse:[4,.72,3.95],warp:[6,.48,2.55]
+};

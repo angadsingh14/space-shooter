@@ -33,7 +33,29 @@ for(const [key,value] of Object.entries({mode:'campaign',gun:'basic',craft:'icon
 const checks = `
   assert.equal(sectors.length,StarAudio.tracks.length);
   for (const [key] of modules) assertAsset('modules/'+key+'.jpg');
-  assertAsset('soundbank.mp3');
+  for(const name of ['soundbank','arsenal','score','boss','veil','forge'])assertAsset(name+'.mp3');
+  browseShip(1);
+  assert(startBtn.disabled);
+  browseShip(-1);
+  assert(!startBtn.disabled);
+  for(const n of [5,10]){
+    restartGame();
+    wave=n;enterSector();boss.x=W-200;invincibleTimer=999;
+    update(1/120);
+    assert.equal(boss.pattern,n===5?'broadside':'vortex');
+    draw();
+    for(let i=0;i<200;i++)update(1/120);
+    assert.equal(enemyBullets.length,n===5?9:28);
+    boss.hp=0;
+    for(let i=0;i<85;i++)update(1/120);
+    assert(travelling && blast && !enemyBullets.length);
+  }
+  resetGame();
+  for(let i=0;i<dailyGoal();i++)awardKill({score:1});
+  assert.equal(historyLog.days,1);
+  resetGame();
+  for(let i=0;i<dailyGoal();i++)awardKill({score:1});
+  assert.equal(historyLog.days,1);
   for(let n=1;n<=4;n++){
     resetGame();
     running=true;
